@@ -39,6 +39,7 @@ jobs:
           set -Eeuo pipefail
           npm ci
           npm run test:unit
+          npm run lint
           npm run build
 
       - name: Test and build backend

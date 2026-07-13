@@ -184,7 +184,9 @@ export default {
           this.kycDetail.identityAssetId = Number(parsed.identityAssetId) || null
           this.kycDetail.paymentQrAssetId = Number(parsed.paymentQrAssetId) || null
           this.kycDetail.sourceDescription = parsed.sourceDescription || ''
-        } catch (e) {}
+        } catch (e) {
+          // Older KYC records may not contain private asset metadata.
+        }
       }
       this.kycDialogVisible = true
     },

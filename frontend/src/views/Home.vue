@@ -101,6 +101,7 @@ import currencyMixin from '@/mixins/currencyMixin'
 import Avatar from '@/components/Avatar.vue'
 
 export default {
+  name: 'HomePage',
   components: { Avatar },
   mixins: [currencyMixin],
   data() {
@@ -210,7 +211,9 @@ export default {
         try {
           const parsed = JSON.parse(p.images)
           if (Array.isArray(parsed) && parsed.length > 0) return parsed[0]
-        } catch (e) {}
+        } catch (e) {
+          // Legacy image payloads may not be JSON; use the original field below.
+        }
         if (typeof p.images === 'string' && p.images.includes(',')) return p.images.split(',')[0]
         return p.images
       }

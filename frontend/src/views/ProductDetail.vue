@@ -313,7 +313,9 @@ export default {
         try {
           const parsed = JSON.parse(product.images)
           if (Array.isArray(parsed) && parsed.length > 0) return parsed[0]
-        } catch (error) {}
+        } catch (error) {
+          // Legacy image payloads may not be JSON; use the original field below.
+        }
         if (typeof product.images === 'string' && product.images.includes(',')) return product.images.split(',')[0]
         return product.images
       }

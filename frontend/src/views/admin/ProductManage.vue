@@ -188,7 +188,7 @@ export default {
         }
       }
     },
-    editProduct(product) {
+    editProduct() {
       this.$message.info('编辑功能开发中')
     },
     async offShelf(id) {

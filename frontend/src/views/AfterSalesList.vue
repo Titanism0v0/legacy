@@ -285,7 +285,9 @@ export default {
       try {
         const logRes = await afterSalesApi.getLogs(row.id)
         this.logs = logRes.data || []
-      } catch (e) {}
+      } catch (e) {
+        // Detail logs are optional when the after-sales item is unavailable.
+      }
     },
     openSellerDecision(row, decision) {
       this.sellerDecisionRow = row

@@ -178,7 +178,7 @@ import { formatPriceDisplay } from '@/utils/currency'
 import { orderApi, paymentApi } from '../api'
 
 export default {
-  name: 'Orders',
+  name: 'OrdersPage',
   data() {
     return {
       activeTab: '',

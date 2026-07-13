@@ -75,7 +75,7 @@ import { paymentApi, orderApi } from '../api'
 import { formatPriceDisplay } from '@/utils/currency'
 
 export default {
-  name: 'Payment',
+  name: 'PaymentPage',
   data() {
     return {
       orderId: null,

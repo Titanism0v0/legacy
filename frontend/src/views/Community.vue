@@ -103,7 +103,7 @@ import Avatar from '@/components/Avatar.vue'
 import { getTextImageTemplate } from '@/components/community/textImageTemplates'
 
 export default {
-  name: 'Community',
+  name: 'CommunityFeed',
   components: { Avatar },
   data() {
     return {
@@ -222,7 +222,9 @@ export default {
         try {
           const parsed = typeof post.images === 'string' ? JSON.parse(post.images) : post.images
           if (Array.isArray(parsed) && parsed.length > 0) return parsed[0]
-        } catch (e) {}
+        } catch (e) {
+          // Legacy image payloads may not be JSON; fall back to the cover image.
+        }
       }
       return post.coverImage || ''
     },

@@ -8,7 +8,7 @@
 
 <script>
 export default {
-  name: 'Avatar',
+  name: 'UserAvatar',
   props: {
     src: {
       type: String,

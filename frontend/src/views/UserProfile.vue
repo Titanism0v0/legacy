@@ -191,7 +191,9 @@ export default {
         this.kycForm.sourceDescription = parsed.sourceDescription || ''
         this.loadPrivatePreview(this.kycForm.identityAssetId, 'identityPreviewUrl')
         this.loadPrivatePreview(this.kycForm.paymentQrAssetId, 'paymentQrPreviewUrl')
-      } catch (e) {}
+      } catch (e) {
+        // Keep the KYC form empty when legacy metadata cannot be parsed.
+      }
     },
     async handleAvatarFileChange(file) {
       const raw = file.raw

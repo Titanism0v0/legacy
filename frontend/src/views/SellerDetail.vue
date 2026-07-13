@@ -212,7 +212,9 @@ export default {
         try {
           const parsed = typeof p.images === 'string' ? JSON.parse(p.images) : p.images
           if (Array.isArray(parsed) && parsed.length > 0) return parsed[0]
-        } catch (e) {}
+        } catch (e) {
+          // Legacy image payloads may not be JSON; use the original field below.
+        }
         if (typeof p.images === 'string' && p.images.includes(',')) return p.images.split(',')[0]
         return p.images
       }
