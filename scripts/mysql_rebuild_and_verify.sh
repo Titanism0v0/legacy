@@ -10,8 +10,10 @@ SHOW_LOGS=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
-SCHEMA_FILE="${PROJECT_ROOT}/src/main/resources/db/schema.sql"
 DATA_FILE="${PROJECT_ROOT}/src/main/resources/db/data.sql"
+MIGRATION_DB_URL="${MIGRATION_DB_URL:-}"
+MIGRATION_DB_USER="${MIGRATION_DB_USER:-}"
+MIGRATION_DB_PASSWORD="${MIGRATION_DB_PASSWORD:-}"
 
 usage() {
   cat <<'EOF'
@@ -32,6 +34,12 @@ Environment variables:
   MYSQL_USER, MYSQL_PASSWORD, MYSQL_HOST, MYSQL_PORT
   MYSQL_ROOT_PASSWORD, DB_PASSWORD
   MYSQL_DOCKER_USER, MYSQL_DOCKER_PASSWORD
+  MIGRATION_DB_URL, MIGRATION_DB_USER, MIGRATION_DB_PASSWORD
+
+Migration notes:
+  This script never imports db/schema.sql. It runs the project's Flyway Maven
+  migrations. In Docker MySQL mode, set MIGRATION_DB_URL to a host-reachable,
+  non-production JDBC URL (for example a locally published MySQL port).
 EOF
 }
 
@@ -75,11 +83,6 @@ done
 
 if [[ "${MODE}" != "rebuild" && "${MODE}" != "encoding-only" ]]; then
   echo "Invalid --mode value: ${MODE}"
-  exit 1
-fi
-
-if [[ ! -f "${SCHEMA_FILE}" ]]; then
-  echo "schema.sql not found: ${SCHEMA_FILE}"
   exit 1
 fi
 
@@ -166,7 +169,33 @@ mysql_query_no_header() {
   fi
 }
 
+run_flyway_migrations() {
+  local jdbc_url="${MIGRATION_DB_URL}"
+  local migration_user="${MIGRATION_DB_USER}"
+  local migration_password="${MIGRATION_DB_PASSWORD}"
+
+  if [[ -z "${jdbc_url}" ]]; then
+    if [[ ${use_docker_mysql} -eq 1 ]]; then
+      echo "Docker MySQL requires MIGRATION_DB_URL for Maven/Flyway. Refusing to guess a container network address."
+      exit 1
+    fi
+    jdbc_url="jdbc:mysql://${MYSQL_HOST}:${MYSQL_PORT}/${DB_NAME}?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true"
+  fi
+  migration_user="${migration_user:-${MYSQL_USER:-root}}"
+  migration_password="${migration_password:-${MYSQL_PASSWORD:-}}"
+
+  echo "Running versioned Flyway migrations for ${DB_NAME}..."
+  # Environment variables avoid exposing JDBC credentials in the process list.
+  FLYWAY_URL="${jdbc_url}" \
+  FLYWAY_USER="${migration_user}" \
+  FLYWAY_PASSWORD="${migration_password}" \
+    mvn -q -DskipTests flyway:migrate
+}
+
 echo "Preparing database ${DB_NAME} with utf8mb4..."
+if [[ "${MODE}" == "rebuild" ]]; then
+  mysql_print "DROP DATABASE IF EXISTS \`${DB_NAME}\`;"
+fi
 cat <<SQL | mysql_stdin
 SET NAMES utf8mb4;
 CREATE DATABASE IF NOT EXISTS \`${DB_NAME}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
@@ -174,8 +203,7 @@ ALTER DATABASE \`${DB_NAME}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 SQL
 
 if [[ "${MODE}" == "rebuild" ]]; then
-  echo "Importing schema.sql..."
-  mysql_stdin "${DB_NAME}" < "${SCHEMA_FILE}"
+  run_flyway_migrations
 
   echo "Importing data.sql..."
   mysql_stdin "${DB_NAME}" < "${DATA_FILE}"
@@ -191,6 +219,7 @@ ALTER TABLE \`${table_name}\` CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_u
 SQL
     done <<< "${table_list}"
   fi
+  run_flyway_migrations
 fi
 
 echo
@@ -205,6 +234,11 @@ mysql_print "SELECT id, name FROM category ORDER BY id LIMIT 20;" "${DB_NAME}"
 echo
 echo "[Verify] product count"
 mysql_print "SELECT COUNT(*) AS product_count FROM product;" "${DB_NAME}"
+echo
+echo "[Verify] Flyway history, private assets and expected indexes"
+mysql_print "SELECT version, description, success FROM flyway_schema_history ORDER BY installed_rank;" "${DB_NAME}"
+mysql_print "SELECT COUNT(*) AS upload_asset_table FROM information_schema.TABLES WHERE TABLE_SCHEMA='${DB_NAME}' AND TABLE_NAME='upload_asset';"
+mysql_print "SELECT TABLE_NAME, INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA='${DB_NAME}' AND ((TABLE_NAME='upload_asset' AND INDEX_NAME IN ('uk_relative_path','idx_owner_type','idx_bound')) OR (TABLE_NAME='exchange_rate' AND INDEX_NAME='uk_currency')) ORDER BY TABLE_NAME, INDEX_NAME;"
 
 if [[ ${SHOW_LOGS} -eq 1 ]]; then
   echo

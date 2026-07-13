@@ -9,7 +9,6 @@
 - `$DEPLOY_DIR/frontend/dist`（由 CI 覆盖）
 - `$DEPLOY_DIR/backend/app.jar`（由 CI 覆盖，建议命名固定为 `app.jar`）
 - `$DEPLOY_DIR/backend/uploads`（上传/回显使用，持久化）
-- `$DEPLOY_DIR/mysql/init`（放 `schema.sql` / `data.sql`，用于首次初始化）
 - `$DEPLOY_DIR/nginx/default.conf`（由本仓库文件挂载，通常你把 `deploy/` 整体放到服务器即可）
 
 ## 1) 服务器端创建运行时环境变量（只需一次）
@@ -49,11 +48,7 @@ printf '%s\n' "$ADMIN_HASH"
 只将输出的哈希粘贴到受保护的数据库会话；完成建号后清空终端缓冲和临时文件。
 
 ## 2) 首次初始化 MySQL
-把以下脚本拷贝到 `$DEPLOY_DIR/mysql/init/`：
-- `src/main/resources/db/schema.sql`
-- （可选）`src/main/resources/db/data.sql`
-
-然后启动 docker-compose，会由 MySQL 容器自动执行 `docker-entrypoint-initdb.d/` 下脚本完成建库建表。
+启动 docker-compose 后，由后端 JAR 内的 Flyway 负责建表和版本校验；迁移失败会阻止后端启动。不要再向 MySQL 初始化目录复制或导入历史 `schema.sql`。如需在非生产环境重建演示数据，请使用 `scripts/mysql_rebuild_and_verify.sh --mode rebuild`，并显式提供可访问的 `MIGRATION_DB_URL`。
 
 ## 3) 启动服务
 在 `$DEPLOY_DIR` 目录下执行（确保 docker 与 compose 都可用）：
