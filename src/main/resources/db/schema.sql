@@ -8,6 +8,7 @@ SET character_set_results = utf8mb4;
 
 -- 强制清理旧数据（避免乱码残留）
 DROP TABLE IF EXISTS `after_sales_order`;
+DROP TABLE IF EXISTS `upload_asset`;
 DROP TABLE IF EXISTS `order`;
 DROP TABLE IF EXISTS `cart`;
 DROP TABLE IF EXISTS `product`;
@@ -190,6 +191,22 @@ CREATE TABLE IF NOT EXISTS `order` (
   KEY `idx_status` (`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='订单表';
 
+-- 私有上传资产：KYC 与付款凭证仅通过鉴权接口读取，不映射到 /upload/** 静态目录。
+CREATE TABLE IF NOT EXISTS `upload_asset` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `owner_user_id` BIGINT NOT NULL,
+  `asset_type` VARCHAR(32) NOT NULL,
+  `relative_path` VARCHAR(255) NOT NULL,
+  `bound_type` VARCHAR(32) NULL,
+  `bound_id` BIGINT NULL,
+  `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `deleted` TINYINT NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_relative_path` (`relative_path`),
+  KEY `idx_owner_type` (`owner_user_id`, `asset_type`),
+  KEY `idx_bound` (`bound_type`, `bound_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='私有上传资产';
+
 -- 7) 售后申请表
 CREATE TABLE IF NOT EXISTS `after_sales_order` (
   `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '售后单ID',
@@ -225,10 +242,6 @@ CREATE TABLE IF NOT EXISTS `security_question` (
   `deleted` TINYINT NOT NULL DEFAULT 0 COMMENT '逻辑删除：0-未删除，1-已删除',
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='密保问题表';
-
--- 初始化管理员账号（密码：admin123，MD5）
-INSERT IGNORE INTO `user` (`id`, `username`, `password`, `nickname`, `role`, `status`, `avatar`) 
-VALUES (1, 'admin', '0192023a7bbd73250516f069df18b500', '系统管理员', 'ADMIN', 1, 'https://cube.elemecdn.com/0/88/03b0d39583f48206768a7534e55bcpng.png');
 
 -- 初始化商品分类（顶级）
 INSERT IGNORE INTO `category` (`id`, `name`, `description`, `sort_order`, `parent_id`) VALUES

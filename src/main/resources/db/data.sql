@@ -6,8 +6,6 @@ SET character_set_results = utf8mb4;
 -- 商家1的商品数据
 -- 注意：请确保数据库中存在seller_id=1的商家用户
 -- 如果没有，请先执行以下语句创建商家账号：
--- INSERT INTO `user` (`id`, `username`, `password`, `nickname`, `role`, `status`) 
--- VALUES (1, 'seller1', '0192023a7bbd73250516f069df18b500', '海外精品店', 'SELLER', 1);
 
 -- 电子产品 (category_id = 1)
 INSERT INTO `product` (`seller_id`, `category_id`, `title`, `description`, `price`, `stock`, `image`, `shipping_address`, `status`) VALUES

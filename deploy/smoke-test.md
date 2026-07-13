@@ -70,3 +70,11 @@ powershell -ExecutionPolicy Bypass -File .\scripts\compare_performance.ps1 -Befo
 - 请求 `GET /favicon.ico`，确认 HTTP 200，`Content-Type` 为 `image/x-icon`、`image/vnd.microsoft.icon` 或等价图标类型，响应体不是 `index.html`。
 - 人为使用不存在的商品/社区图片，确认页面自动显示 `/placeholder.svg`。
 - 断开后端后检查首页、商品详情和社区页，确认显示空态或简短错误提示，页面不白屏。
+## 11. P0 安全加固检查（私有文件、密码与 JWT）
+
+- [ ] 匿名 `GET /api/upload/avatar/{file}` 可读取公开头像；匿名 `GET /api/upload/kyc/{file}`、`/api/upload/payment-proof/{file}` 和 `/api/private-file/{id}` 返回 401/404。
+- [ ] KYC 所有者与管理员可经 `/api/private-file/{assetId}` 查看材料；普通陌生用户返回 403/404。
+- [ ] 已绑定付款凭证仅买家、订单卖家和管理员可查看；付款页收款码通过带 Token 的 Blob 请求展示，不存在公开静态 URL。
+- [ ] 新注册用户密码以 `$2` 开头；旧 MD5 用户正确登录后升级为 BCrypt，错误密码不改变原哈希。
+- [ ] 服务器 `.env` 配置随机 `JWT_SECRET`；轮换后旧 Token 返回 401，新登录 Token 可访问受保护接口。
+- [ ] 发布此协议变更前备份数据库、上传目录、前端 dist 和后端 JAR；回滚必须恢复同一版本组。

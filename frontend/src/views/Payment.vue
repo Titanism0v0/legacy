@@ -36,12 +36,12 @@
       <div v-if="paymentInfo.requiresPaymentProof" class="proof-box">
         <div class="proof-title">Payment proof</div>
         <div class="proof-row">
-          <el-input v-model="paymentProof" placeholder="Upload transfer proof" />
+          <span class="private-file-status">{{ paymentProofAssetId ? 'Private proof uploaded' : 'No proof uploaded' }}</span>
           <el-upload action="" :show-file-list="false" :auto-upload="false" :on-change="uploadPaymentProof">
             <el-button size="small" :loading="uploading">Upload</el-button>
           </el-upload>
         </div>
-        <img v-if="paymentProof" :src="paymentProof" class="proof-preview" />
+        <img v-if="paymentProofPreviewUrl" :src="paymentProofPreviewUrl" class="proof-preview" />
       </div>
 
       <div class="payment-actions">
@@ -86,7 +86,8 @@ export default {
       qrCodeImage: '',
       paymentInfo: {},
       paymentStatus: {},
-      paymentProof: '',
+      paymentProofAssetId: null,
+      paymentProofPreviewUrl: '',
       confirming: false,
       uploading: false,
       statusLoading: false,
@@ -104,6 +105,8 @@ export default {
   },
   beforeDestroy() {
     this.stopPolling()
+    this.revokePreview('paymentProofPreviewUrl')
+    this.revokePreview('qrCodeImage')
   },
   methods: {
     async loadOrderInfo() {
@@ -115,7 +118,10 @@ export default {
         this.amount = data.amount || this.amount
         this.currency = data.currency || 'CNY'
         this.receiverName = data.receiverName || ''
-        this.qrCodeImage = data.qrCodeImage || data.sellerPaymentQrUrl || ''
+        this.qrCodeImage = data.qrCodeImage || ''
+        if (data.sellerPaymentQrAssetId) {
+          await this.loadPrivatePreview(data.sellerPaymentQrAssetId, 'qrCodeImage', this.orderId)
+        }
         this.paymentStatus = {
           txnStatus: data.txnStatus || data.status,
           orderStatus: 'PAYMENT_PROCESSING'
@@ -167,7 +173,7 @@ export default {
       const raw = file.raw
       if (!raw) return
       const formData = new FormData()
-      formData.append('file', raw, `payment_proof_${Date.now()}.jpg`)
+      formData.append('file', raw)
       this.uploading = true
       try {
         const res = await axios.post('/upload/payment-proof', formData, {
@@ -175,7 +181,8 @@ export default {
             'Content-Type': 'multipart/form-data'
           }
         })
-        this.paymentProof = res.data.url
+        this.paymentProofAssetId = Number(res.data.assetId)
+        this.setPreview('paymentProofPreviewUrl', raw)
         this.$message.success('Payment proof uploaded')
       } catch (error) {
         this.$message.error(error.message || 'Upload failed')
@@ -188,13 +195,13 @@ export default {
         this.$message.error('Order does not exist')
         return
       }
-      if (!this.paymentProof) {
+      if (!this.paymentProofAssetId) {
         this.$message.warning('Please upload payment proof first')
         return
       }
       this.confirming = true
       try {
-        await orderApi.confirmPayment(this.orderId, { paymentProof: this.paymentProof })
+        await orderApi.confirmPayment(this.orderId, { paymentProofAssetId: this.paymentProofAssetId })
         this.$message.success('Payment proof submitted')
         this.$router.push('/orders')
       } catch (error) {
@@ -209,6 +216,25 @@ export default {
     },
     formatPrice(amount, currency) {
       return formatPriceDisplay(amount || 0, currency || 'CNY', currency || 'CNY')
+    },
+    async loadPrivatePreview(assetId, target, orderId) {
+      try {
+        const suffix = orderId ? `?orderId=${encodeURIComponent(orderId)}` : ''
+        const res = await axios.get(`/private-file/${assetId}${suffix}`, { responseType: 'blob' })
+        this.setPreview(target, res.data)
+      } catch (e) {
+        this.revokePreview(target)
+      }
+    },
+    setPreview(target, blob) {
+      this.revokePreview(target)
+      this[target] = URL.createObjectURL(blob)
+    },
+    revokePreview(target) {
+      if (this[target] && this[target].startsWith('blob:')) {
+        URL.revokeObjectURL(this[target])
+      }
+      this[target] = ''
     }
   }
 }
@@ -304,6 +330,11 @@ export default {
 .proof-row {
   display: flex;
   gap: 8px;
+}
+
+.private-file-status {
+  flex: 1;
+  color: var(--text-secondary);
 }
 
 .proof-preview {

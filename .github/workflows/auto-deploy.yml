@@ -38,11 +38,13 @@ jobs:
         run: |
           set -Eeuo pipefail
           npm ci
+          npm run test:unit
           npm run build
 
-      - name: Build backend (jar)
+      - name: Test and build backend
         run: |
           set -Eeuo pipefail
+          mvn -q test
           mvn -q -DskipTests clean package
 
       - name: Deploy locally with backup and rollback
@@ -87,6 +89,17 @@ jobs:
             fi
             exit 1
           }
+
+          ENV_FILE="$DEPLOY_DIR/.env"
+          test -s "$ENV_FILE" || rollback_and_exit "missing deploy .env"
+          jwt_secret="$(sed -n 's/^JWT_SECRET=//p' "$ENV_FILE" | tail -n 1)"
+          if [ "${#jwt_secret}" -lt 64 ] \
+              || [[ "$jwt_secret" =~ ^[[:space:]]|[[:space:]]$ ]] \
+              || printf '%s' "$jwt_secret" | grep -Eqi 'change_me|please-change-me'; then
+            unset jwt_secret
+            rollback_and_exit "JWT_SECRET is missing, weak, or a placeholder"
+          fi
+          unset jwt_secret
 
           if [ -f "$CURRENT_JAR" ]; then
             ROLLBACK_JAR="$BACKUP_DIR/app_$(date +%Y%m%d_%H%M%S).jar"
@@ -134,4 +147,3 @@ jobs:
         run: |
           set -Eeuo pipefail
           docker ps --filter name=overseas-backend --format 'table {{.Names}}\t{{.Status}}\t{{.Image}}'
-

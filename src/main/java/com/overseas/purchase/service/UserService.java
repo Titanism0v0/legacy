@@ -2,6 +2,8 @@ package com.overseas.purchase.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.overseas.purchase.common.JwtUtil;
 import com.overseas.purchase.dto.LoginDTO;
 import com.overseas.purchase.dto.RegisterRequest;
@@ -21,7 +23,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.util.DigestUtils;
 import org.springframework.util.StringUtils;
 
 import java.util.LinkedHashMap;
@@ -43,7 +44,10 @@ public class UserService {
     private final JwtUtil jwtUtil;
     private final LegalService legalService;
     private final AdminAuditModerationService adminAuditModerationService;
+    private final PasswordHashService passwordHashService;
+    private final PrivateUploadService privateUploadService;
 
+    @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> login(LoginDTO loginDTO) {
         User user = userMapper.selectOne(new LambdaQueryWrapper<User>()
                 .eq(User::getUsername, loginDTO.getUsername())
@@ -52,12 +56,15 @@ public class UserService {
             throw new RuntimeException("Invalid username or password");
         }
 
-        String password = DigestUtils.md5DigestAsHex(loginDTO.getPassword().getBytes());
-        if (!user.getPassword().equals(password)) {
+        if (!passwordHashService.matches(loginDTO.getPassword(), user.getPassword())) {
             throw new RuntimeException("Invalid username or password");
         }
         if (user.getStatus() == 0) {
             throw new RuntimeException("Account disabled");
+        }
+        if (passwordHashService.needsUpgrade(user.getPassword())) {
+            user.setPassword(passwordHashService.encode(loginDTO.getPassword()));
+            userMapper.updateById(user);
         }
 
         String token = jwtUtil.generateToken(user.getId(), user.getUsername(), user.getRole());
@@ -82,7 +89,7 @@ public class UserService {
 
         User user = new User();
         user.setUsername(request.getUsername());
-        user.setPassword(DigestUtils.md5DigestAsHex(request.getPassword().getBytes()));
+        user.setPassword(passwordHashService.encode(request.getPassword()));
         user.setNickname(request.getNickname());
         user.setEmail(request.getEmail());
         user.setPhone(request.getPhone());
@@ -168,11 +175,16 @@ public class UserService {
         }
 
         addressMapper.delete(new LambdaQueryWrapper<Address>().eq(Address::getUserId, id));
+        privateUploadService.softDeleteAssetsOwnedBy(id);
         userMapper.deleteById(id);
     }
 
     @Transactional
-    public void submitKyc(Long userId, String kycFiles, String remark) {
+    public void submitKyc(Long userId,
+                          Long identityAssetId,
+                          Long paymentQrAssetId,
+                          String sourceDescription,
+                          String remark) {
         User user = userMapper.selectById(userId);
         if (user == null || user.getDeleted() == 1) {
             throw new RuntimeException("User does not exist");
@@ -180,7 +192,9 @@ public class UserService {
         if (!"SELLER".equals(user.getRole())) {
             throw new RuntimeException("Only seller can submit KYC");
         }
-        validateKycPayload(kycFiles);
+        validateKycPayload(identityAssetId, paymentQrAssetId, sourceDescription);
+        privateUploadService.bindSellerKyc(identityAssetId, paymentQrAssetId, userId);
+        String kycFiles = buildKycFiles(identityAssetId, paymentQrAssetId, sourceDescription);
 
         Map<String, String> moderationFields = new LinkedHashMap<>();
         moderationFields.put("sellerId", String.valueOf(userId));
@@ -216,15 +230,21 @@ public class UserService {
         userMapper.updateById(user);
     }
 
-    private void validateKycPayload(String kycFiles) {
-        if (!StringUtils.hasText(kycFiles)) {
+    private void validateKycPayload(Long identityAssetId, Long paymentQrAssetId, String sourceDescription) {
+        if (identityAssetId == null || paymentQrAssetId == null || !StringUtils.hasText(sourceDescription)) {
             throw new RuntimeException("KYC materials are required");
         }
-        String normalized = kycFiles.replace(" ", "").replace("\n", "");
-        if (!normalized.contains("identityDocUrl")
-                || !normalized.contains("sourceDescription")
-                || !normalized.contains("paymentQrUrl")) {
-            throw new RuntimeException("KYC materials must include identityDocUrl, sourceDescription and paymentQrUrl");
+    }
+
+    private String buildKycFiles(Long identityAssetId, Long paymentQrAssetId, String sourceDescription) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("identityAssetId", identityAssetId);
+        payload.put("paymentQrAssetId", paymentQrAssetId);
+        payload.put("sourceDescription", sourceDescription.trim());
+        try {
+            return new ObjectMapper().writeValueAsString(payload);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Unable to save KYC metadata", e);
         }
     }
 }

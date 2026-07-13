@@ -29,6 +29,25 @@
 
 > 注意：CI/CD 不会帮你生成 `.env`，密钥请自己填写。
 
+JWT 必须在服务器上生成后写入 `.env`，不要复用示例值：
+
+```bash
+openssl rand -hex 64
+```
+
+将输出填入 `JWT_SECRET=`。后端会拒绝空值、占位值、旧仓库默认值和不足 64 UTF-8 字节的密钥；轮换该值会使所有旧登录 Token 失效，需通知用户重新登录。
+
+首次管理员不再由初始化 SQL 写入固定账号或固定密码。由受控运维终端生成 BCrypt 哈希并在受保护的 MySQL 会话中创建管理员；密码不应出现在 shell 历史、Git、日志或 SQL 文件中。例如服务器已安装 `htpasswd` 时：
+
+```bash
+read -rsp "Admin password: " ADMIN_PASSWORD; echo
+ADMIN_HASH="$(htpasswd -bnBC 12 '' "$ADMIN_PASSWORD" | tr -d ':\n')"
+unset ADMIN_PASSWORD
+printf '%s\n' "$ADMIN_HASH"
+```
+
+只将输出的哈希粘贴到受保护的数据库会话；完成建号后清空终端缓冲和临时文件。
+
 ## 2) 首次初始化 MySQL
 把以下脚本拷贝到 `$DEPLOY_DIR/mysql/init/`：
 - `src/main/resources/db/schema.sql`

@@ -107,12 +107,12 @@
         <div v-if="paymentInfo.requiresPaymentProof" class="proof-box">
           <div class="proof-header">Payment proof</div>
           <div class="proof-row">
-            <el-input v-model="paymentProofUrl" placeholder="Upload transfer proof" />
+            <span class="private-file-status">{{ paymentProofAssetId ? 'Private proof uploaded' : 'No proof uploaded' }}</span>
             <el-upload action="" :show-file-list="false" :auto-upload="false" :on-change="uploadPaymentProof">
               <el-button size="small" :loading="paymentProofUploading">Upload</el-button>
             </el-upload>
           </div>
-          <img v-if="paymentProofUrl" :src="paymentProofUrl" class="proof-preview" />
+          <img v-if="paymentProofPreviewUrl" :src="paymentProofPreviewUrl" class="proof-preview" />
         </div>
 
         <p v-else class="polling-hint">
@@ -192,7 +192,8 @@ export default {
       currentPaymentOrderId: null,
       paymentConfirming: false,
       paymentProofUploading: false,
-      paymentProofUrl: '',
+      paymentProofAssetId: null,
+      paymentProofPreviewUrl: '',
       detailVisible: false,
       currentOrder: null
     }
@@ -211,6 +212,8 @@ export default {
   },
   beforeDestroy() {
     this.stopPaymentPolling()
+    this.revokePreview('paymentProofPreviewUrl')
+    this.revokePreview('paymentInfo.qrCodeImage')
   },
   methods: {
     async loadOrders() {
@@ -267,12 +270,17 @@ export default {
       try {
         const res = await paymentApi.prepay(id)
         this.paymentInfo = res.data || {}
+        if (this.paymentInfo.sellerPaymentQrAssetId) {
+          const qrCodeImage = await this.fetchPrivatePreview(this.paymentInfo.sellerPaymentQrAssetId, id)
+          this.$set(this.paymentInfo, 'qrCodeImage', qrCodeImage)
+        }
         this.paymentStatus = {
           txnStatus: this.paymentInfo.txnStatus || this.paymentInfo.status,
           orderStatus: 'PAYMENT_PROCESSING'
         }
         this.currentPaymentOrderId = id
-        this.paymentProofUrl = ''
+        this.paymentProofAssetId = null
+        this.revokePreview('paymentProofPreviewUrl')
         this.paymentDialogVisible = true
         this.startPaymentPolling()
       } catch (error) {
@@ -322,7 +330,7 @@ export default {
       const raw = file.raw
       if (!raw) return
       const formData = new FormData()
-      formData.append('file', raw, `payment_proof_${Date.now()}.jpg`)
+      formData.append('file', raw)
       this.paymentProofUploading = true
       try {
         const res = await axios.post('/upload/payment-proof', formData, {
@@ -330,7 +338,8 @@ export default {
             'Content-Type': 'multipart/form-data'
           }
         })
-        this.paymentProofUrl = res.data.url
+        this.paymentProofAssetId = Number(res.data.assetId)
+        this.setPreview('paymentProofPreviewUrl', raw)
         this.$message.success('Payment proof uploaded')
       } catch (error) {
         this.$message.error(error.message || 'Upload failed')
@@ -340,14 +349,14 @@ export default {
     },
     async confirmPaymentClick() {
       if (!this.currentPaymentOrderId) return
-      if (!this.paymentProofUrl) {
+      if (!this.paymentProofAssetId) {
         this.$message.warning('Please upload payment proof first')
         return
       }
       this.paymentConfirming = true
       try {
         await orderApi.confirmPayment(this.currentPaymentOrderId, {
-          paymentProof: this.paymentProofUrl
+          paymentProofAssetId: this.paymentProofAssetId
         })
         this.$message.success('Payment proof submitted')
         this.closePaymentDialog()
@@ -362,9 +371,30 @@ export default {
       this.stopPaymentPolling()
       this.paymentDialogVisible = false
       this.currentPaymentOrderId = null
+      this.revokePreview('paymentInfo.qrCodeImage')
       this.paymentInfo = {}
       this.paymentStatus = {}
-      this.paymentProofUrl = ''
+      this.paymentProofAssetId = null
+      this.revokePreview('paymentProofPreviewUrl')
+    },
+    async fetchPrivatePreview(assetId, orderId) {
+      const suffix = orderId ? `?orderId=${encodeURIComponent(orderId)}` : ''
+      const res = await axios.get(`/private-file/${assetId}${suffix}`, { responseType: 'blob' })
+      return URL.createObjectURL(res.data)
+    },
+    setPreview(target, blob) {
+      this.revokePreview(target)
+      this.$set(this, target, URL.createObjectURL(blob))
+    },
+    revokePreview(target) {
+      const segments = target.split('.')
+      let holder = this
+      for (let i = 0; i < segments.length - 1; i += 1) holder = holder[segments[i]]
+      const key = segments[segments.length - 1]
+      if (holder && holder[key] && String(holder[key]).startsWith('blob:')) {
+        URL.revokeObjectURL(holder[key])
+      }
+      if (holder) holder[key] = ''
     },
     async confirmReceipt(id) {
       try {
@@ -489,6 +519,11 @@ export default {
 .proof-row {
   display: flex;
   gap: 8px;
+}
+
+.private-file-status {
+  flex: 1;
+  color: var(--text-secondary);
 }
 
 .proof-preview {
