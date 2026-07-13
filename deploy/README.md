@@ -92,5 +92,17 @@ printf '%s\n' "$ADMIN_HASH"
 
 ## 7) 自动部署与回滚约束
 
-`.github/workflows/auto-deploy.yml` 仍按原流程构建 `frontend/dist` 与后端 JAR，替换前备份当前 `app.jar`，重启 `backend` 后检查 `/` 和 `/api/product/list?...`。后端重启或健康检查失败时会恢复备份 JAR。本次准备不改变这些备份、健康检查或 JAR 回滚步骤。
+自动部署为每个 commit 创建不可变 `release ID`（短 SHA）目录，并在激活前创建同一 ID 的四件套备份：
+
+```text
+backups/<release-id>/frontend-dist.tar.gz
+backups/<release-id>/app.jar
+backups/<release-id>/database.sql.gz
+backups/<release-id>/uploads.tar.gz
+backups/<release-id>/manifest.sha256
+```
+
+工作流会校验 manifest，停止 backend 写入，激活同一 release 的 dist/JAR，重启 backend 与 nginx，并检查 `/` 和 `/api/product/list?...`。激活或健康检查失败时，工作流调用 `deploy/scripts/rollback-release.sh <release-id> --yes` 恢复同一组 dist、JAR、数据库和 uploads。
+
+脚本只能在已配置 `.env`、MySQL 容器运行且 `DEPLOY_DIR` 为绝对路径的部署主机上执行。不要在本地或生产之外未经演练地手工传递 `--yes`。
 

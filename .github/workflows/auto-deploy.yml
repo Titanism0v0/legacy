@@ -48,13 +48,16 @@ jobs:
           mvn -q test
           mvn -q -DskipTests clean package
 
-      - name: Deploy locally with backup and rollback
+      - name: Deploy release with four-part backup and rollback
         shell: bash
         run: |
           set -Eeuo pipefail
 
           DIST_SRC="$GITHUB_WORKSPACE/frontend/dist"
           JAR_SRC="$(ls "$GITHUB_WORKSPACE"/target/*.jar | grep -v '\.original$' | head -n 1)"
+          RELEASE_ID="${GITHUB_SHA:0:12}"
+          RELEASE_ROOT="$DEPLOY_DIR/releases/$RELEASE_ID"
+          BACKUP_ROOT="$DEPLOY_DIR/backups/$RELEASE_ID"
 
           if [ ! -d "$DIST_SRC" ]; then
             echo "frontend dist missing: $DIST_SRC" >&2
@@ -67,12 +70,9 @@ jobs:
 
           FRONTEND_DIR="$DEPLOY_DIR/frontend/dist"
           BACKEND_DIR="$DEPLOY_DIR/backend"
-          BACKUP_DIR="$BACKEND_DIR/backups"
           CURRENT_JAR="$BACKEND_DIR/app.jar"
-          NEW_JAR="$BACKEND_DIR/app.jar.new"
-          ROLLBACK_JAR=""
 
-          mkdir -p "$FRONTEND_DIR" "$BACKEND_DIR" "$BACKUP_DIR"
+          mkdir -p "$FRONTEND_DIR" "$BACKEND_DIR" "$DEPLOY_DIR/releases" "$DEPLOY_DIR/backups"
 
           if docker compose version >/dev/null 2>&1; then
             COMPOSE_CMD=(docker compose)
@@ -83,10 +83,9 @@ jobs:
           rollback_and_exit() {
             local reason="$1"
             echo "Deployment failed: $reason" >&2
-            if [ -n "$ROLLBACK_JAR" ] && [ -f "$ROLLBACK_JAR" ]; then
-              cp -f "$ROLLBACK_JAR" "$CURRENT_JAR"
-              (cd "$DEPLOY_DIR" && "${COMPOSE_CMD[@]}" up -d --no-deps backend) || true
-              echo "Rollback completed from: $ROLLBACK_JAR" >&2
+            if [ -f "$BACKUP_ROOT/manifest.sha256" ]; then
+              DEPLOY_DIR="$DEPLOY_DIR" bash "$GITHUB_WORKSPACE/deploy/scripts/rollback-release.sh" "$RELEASE_ID" --yes || true
+              echo "Rollback attempted from: $BACKUP_ROOT" >&2
             fi
             exit 1
           }
@@ -102,18 +101,24 @@ jobs:
           fi
           unset jwt_secret
 
-          if [ -f "$CURRENT_JAR" ]; then
-            ROLLBACK_JAR="$BACKUP_DIR/app_$(date +%Y%m%d_%H%M%S).jar"
-            cp -f "$CURRENT_JAR" "$ROLLBACK_JAR"
-            echo "Backup created: $ROLLBACK_JAR"
-          fi
+          DEPLOY_DIR="$DEPLOY_DIR" bash "$GITHUB_WORKSPACE/deploy/scripts/create-release-backup.sh" "$RELEASE_ID" \
+            || rollback_and_exit "four-part backup failed"
+          test -f "$BACKUP_ROOT/manifest.sha256" || rollback_and_exit "backup manifest missing"
+          (cd "$BACKUP_ROOT" && sha256sum -c manifest.sha256) || rollback_and_exit "backup manifest verification failed"
 
+          mkdir -p "$RELEASE_ROOT/frontend/dist" "$RELEASE_ROOT/backend"
+          cp -a "$DIST_SRC"/. "$RELEASE_ROOT/frontend/dist/"
+          cp -f "$JAR_SRC" "$RELEASE_ROOT/backend/app.jar"
+          printf 'release_id=%s\ncommit=%s\nbuilt_at=%s\n' "$RELEASE_ID" "$GITHUB_SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            > "$RELEASE_ROOT/release.env"
+          (cd "$RELEASE_ROOT" && sha256sum backend/app.jar > manifest.sha256)
+
+          (cd "$DEPLOY_DIR" && "${COMPOSE_CMD[@]}" stop backend) || rollback_and_exit "backend write stop failed"
           find "$FRONTEND_DIR" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
-          cp -a "$DIST_SRC"/. "$FRONTEND_DIR"/
-          cp -f "$JAR_SRC" "$NEW_JAR"
-          mv -f "$NEW_JAR" "$CURRENT_JAR"
+          cp -a "$RELEASE_ROOT/frontend/dist"/. "$FRONTEND_DIR/"
+          cp -f "$RELEASE_ROOT/backend/app.jar" "$CURRENT_JAR"
 
-          (cd "$DEPLOY_DIR" && "${COMPOSE_CMD[@]}" up -d --no-deps backend) || rollback_and_exit "backend restart failed"
+          (cd "$DEPLOY_DIR" && "${COMPOSE_CMD[@]}" up -d --no-deps backend nginx) || rollback_and_exit "service restart failed"
 
           check_url() {
             local url="$1"
@@ -140,8 +145,13 @@ jobs:
           check_url "http://127.0.0.1/" "" 40 2 || rollback_and_exit "root health check failed"
           check_url "http://127.0.0.1/api/product/list?status=ON_SALE&page=1&size=1" "\"code\":200" 40 2 || rollback_and_exit "api health check failed"
 
-          ls -1t "$BACKUP_DIR"/app_*.jar 2>/dev/null | tail -n +$((KEEP_BACKUPS + 1)) | xargs -r rm -f
-          echo "Deployment succeeded."
+          printf '%s\n' "$RELEASE_ID" > "$DEPLOY_DIR/current-release-id"
+          mapfile -t expired_backups < <(ls -1dt "$DEPLOY_DIR"/backups/* 2>/dev/null | tail -n +$((KEEP_BACKUPS + 1)) || true)
+          for expired in "${expired_backups[@]}"; do
+            expired_id="$(basename "$expired")"
+            rm -rf -- "$expired" "$DEPLOY_DIR/releases/$expired_id"
+          done
+          echo "Deployment succeeded. release=$RELEASE_ID"
 
       - name: Post-deploy status
         shell: bash

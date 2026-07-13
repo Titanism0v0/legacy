@@ -78,3 +78,10 @@ powershell -ExecutionPolicy Bypass -File .\scripts\compare_performance.ps1 -Befo
 - [ ] 新注册用户密码以 `$2` 开头；旧 MD5 用户正确登录后升级为 BCrypt，错误密码不改变原哈希。
 - [ ] 服务器 `.env` 配置随机 `JWT_SECRET`；轮换后旧 Token 返回 401，新登录 Token 可访问受保护接口。
 - [ ] 发布此协议变更前备份数据库、上传目录、前端 dist 和后端 JAR；回滚必须恢复同一版本组。
+
+## 12. P1 发布组回滚检查（非生产环境）
+
+- [ ] 执行 `deploy/scripts/create-release-backup.sh <release-id>` 后，确认四件套文件和 `manifest.sha256` 存在且 `sha256sum -c` 通过。
+- [ ] 激活测试 release 后人为制造健康检查失败，确认工作流调用同一 release ID 的回滚脚本。
+- [ ] 回滚后比对 frontend dist、JAR、数据库行数和 uploads 样本哈希；不得只恢复 JAR。
+- [ ] 根路径和 `GET /api/product/list?status=ON_SALE&page=1&size=1` 均恢复健康。
