@@ -14,6 +14,10 @@ import java.nio.file.Path;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.startsWith;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.any;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -21,13 +25,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class UploadControllerSecurityTest {
 
     private MockMvc mockMvc;
+    private com.overseas.purchase.service.PrivateUploadService privateUploadService;
 
     @TempDir
     private Path uploadDir;
 
     @BeforeEach
     void setUp() {
-        UploadController uploadController = new UploadController();
+        privateUploadService = mock(com.overseas.purchase.service.PrivateUploadService.class);
+        UploadController uploadController = new UploadController(privateUploadService);
         ReflectionTestUtils.setField(uploadController, "uploadDir", uploadDir.toString());
         mockMvc = MockMvcBuilders.standaloneSetup(uploadController).build();
     }
@@ -125,6 +131,29 @@ class UploadControllerSecurityTest {
         Path productDir = uploadDir.resolve("product");
         assertThat(Files.exists(productDir)).isTrue();
         assertThat(Files.list(productDir)).hasSize(1);
+    }
+
+    @Test
+    void privateKycUploadReturnsOnlyAssetId() throws Exception {
+        com.overseas.purchase.entity.UploadAsset asset = new com.overseas.purchase.entity.UploadAsset();
+        asset.setId(88L);
+        when(privateUploadService.savePrivate(any(), org.mockito.ArgumentMatchers.eq(10L),
+                org.mockito.ArgumentMatchers.eq(com.overseas.purchase.service.PrivateUploadService.KYC_IDENTITY), any()))
+                .thenReturn(asset);
+        MockMultipartFile file = new MockMultipartFile("file", "safe.png", "image/png", pngBytes());
+
+        mockMvc.perform(multipart("/upload/kyc")
+                        .file(file)
+                        .param("assetType", "KYC_IDENTITY")
+                        .requestAttr("userId", 10L))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data.assetId").value(88))
+                .andExpect(jsonPath("$.data.url").doesNotExist());
+
+        verify(privateUploadService).savePrivate(any(), org.mockito.ArgumentMatchers.eq(10L),
+                org.mockito.ArgumentMatchers.eq(com.overseas.purchase.service.PrivateUploadService.KYC_IDENTITY),
+                org.mockito.ArgumentMatchers.eq("png"));
     }
 
     private void assertUploadDirectoryEmpty() throws Exception {

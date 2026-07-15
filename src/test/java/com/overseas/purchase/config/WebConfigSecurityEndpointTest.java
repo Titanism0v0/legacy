@@ -2,6 +2,7 @@ package com.overseas.purchase.config;
 
 import com.overseas.purchase.common.JwtUtil;
 import com.overseas.purchase.interceptor.AuthInterceptor;
+import com.overseas.purchase.mapper.UserMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistration;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
@@ -17,7 +18,7 @@ class WebConfigSecurityEndpointTest {
     @Test
     void passwordContactResetIsNotExcludedButPaymentNotificationsAre() throws Exception {
         InterceptorRegistry registry = new InterceptorRegistry();
-        WebConfig webConfig = new WebConfig(new AuthInterceptor(mock(JwtUtil.class)));
+        WebConfig webConfig = new WebConfig(new AuthInterceptor(mock(JwtUtil.class), mock(UserMapper.class)));
 
         webConfig.addInterceptors(registry);
 

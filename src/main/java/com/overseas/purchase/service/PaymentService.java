@@ -50,6 +50,7 @@ public class PaymentService {
     private final OrderService orderService;
     private final PaymentProviderFactory paymentProviderFactory;
     private final ObjectMapper objectMapper;
+    private final PrivateUploadService privateUploadService;
 
     @Transactional
     public Map<String, Object> prepay(Long orderId, Long userId, String role) {
@@ -115,7 +116,7 @@ public class PaymentService {
     }
 
     @Transactional
-    public void confirmPayment(Long orderId, String paymentProof, Long userId, String role) {
+    public void confirmPayment(Long orderId, Long paymentProofAssetId, Long userId, String role) {
         Order order = getOrder(orderId);
         if (!hasOrderAccess(order, userId, role)) {
             throw new RuntimeException("No permission");
@@ -129,13 +130,14 @@ public class PaymentService {
         if (!requiresPaymentProof(channel)) {
             throw new RuntimeException("Current payment channel does not require manual payment proof");
         }
-        if (!StringUtils.hasText(paymentProof)) {
+        if (paymentProofAssetId == null) {
             throw new RuntimeException("Payment proof is required");
         }
+        privateUploadService.bindPaymentProof(paymentProofAssetId, userId, orderId);
 
         if (txn == null) {
             User seller = userMapper.selectById(order.getSellerId());
-            String paymentQrUrl = seller == null ? null : readKycField(seller.getKycFiles(), "paymentQrUrl");
+            Long paymentQrAssetId = seller == null ? null : readKycAssetId(seller.getKycFiles(), "paymentQrAssetId");
             txn = new PaymentTxn();
             txn.setOrderId(order.getId());
             txn.setChannel(CHANNEL_LEGACY_QR);
@@ -143,20 +145,20 @@ public class PaymentService {
             txn.setAmount(order.getTotalPrice());
             txn.setCurrency(resolveCurrency(order));
             txn.setStatus("SUBMITTED");
-            txn.setQrCodeUrl(paymentQrUrl);
+            txn.setQrCodeUrl(toAssetReference(paymentQrAssetId));
             txn.setCreateTime(LocalDateTime.now());
             txn.setUpdateTime(LocalDateTime.now());
             txn.setDeleted(0);
             paymentTxnMapper.insert(txn);
         } else {
             txn.setStatus("SUBMITTED");
-            txn.setNotifyRaw(paymentProof);
+            txn.setNotifyRaw("paymentProofAssetId=" + paymentProofAssetId);
             txn.setNotifyTime(LocalDateTime.now());
             txn.setUpdateTime(LocalDateTime.now());
             paymentTxnMapper.updateById(txn);
         }
 
-        orderService.markPaymentSubmitted(orderId, CHANNEL_LEGACY_QR, paymentProof);
+        orderService.markPaymentSubmitted(orderId, CHANNEL_LEGACY_QR, String.valueOf(paymentProofAssetId));
     }
 
     @Transactional
@@ -242,11 +244,9 @@ public class PaymentService {
 
         if (requiresPaymentProof(channel)) {
             User seller = userMapper.selectById(order.getSellerId());
-            String paymentQrUrl = txn.getQrCodeUrl();
+            Long paymentQrAssetId = assetIdFromReference(txn.getQrCodeUrl());
             result.put("receiverName", resolveSellerName(seller));
-            result.put("sellerPaymentQrUrl", paymentQrUrl);
-            result.put("qrCodeImage", paymentQrUrl);
-            result.put("qrCodeUrl", paymentQrUrl);
+            result.put("sellerPaymentQrAssetId", paymentQrAssetId);
         } else {
             result.put("qrCodeUrl", txn.getQrCodeUrl());
             result.put("qrCodeImage", renderQrCodeImage(txn.getQrCodeUrl()));
@@ -275,10 +275,8 @@ public class PaymentService {
         if (seller == null || seller.getDeleted() == 1) {
             throw new RuntimeException("Seller does not exist");
         }
-        String paymentQrUrl = readKycField(seller.getKycFiles(), "paymentQrUrl");
-        if (!StringUtils.hasText(paymentQrUrl)) {
-            throw new RuntimeException("Seller payment QR code is not configured");
-        }
+        Long paymentQrAssetId = readKycAssetId(seller.getKycFiles(), "paymentQrAssetId");
+        privateUploadService.requireBoundSellerPaymentQr(paymentQrAssetId, seller.getId());
 
         PaymentTxn txn = new PaymentTxn();
         txn.setOrderId(order.getId());
@@ -287,7 +285,7 @@ public class PaymentService {
         txn.setAmount(order.getTotalPrice());
         txn.setCurrency(resolveCurrency(order));
         txn.setStatus("AWAIT_BUYER_TRANSFER");
-        txn.setQrCodeUrl(paymentQrUrl);
+        txn.setQrCodeUrl(toAssetReference(paymentQrAssetId));
         txn.setExpireTime(LocalDateTime.now().plusMinutes(30));
         txn.setCreateTime(LocalDateTime.now());
         txn.setUpdateTime(LocalDateTime.now());
@@ -626,7 +624,7 @@ public class PaymentService {
         return "Seller";
     }
 
-    private String readKycField(String kycFiles, String fieldName) {
+    private Long readKycAssetId(String kycFiles, String fieldName) {
         if (!StringUtils.hasText(kycFiles)) {
             return null;
         }
@@ -636,9 +634,26 @@ public class PaymentService {
             if (field == null || field.isNull()) {
                 return null;
             }
-            String value = field.asText();
-            return StringUtils.hasText(value) ? value.trim() : null;
+            return field.canConvertToLong() ? field.asLong() : null;
         } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private String toAssetReference(Long assetId) {
+        if (assetId == null) {
+            throw new RuntimeException("Seller payment QR code is not configured");
+        }
+        return "asset:" + assetId;
+    }
+
+    private Long assetIdFromReference(String value) {
+        if (!StringUtils.hasText(value) || !value.startsWith("asset:")) {
+            return null;
+        }
+        try {
+            return Long.valueOf(value.substring("asset:".length()));
+        } catch (NumberFormatException e) {
             return null;
         }
     }

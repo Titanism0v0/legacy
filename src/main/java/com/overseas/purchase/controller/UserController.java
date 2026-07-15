@@ -102,9 +102,11 @@ public class UserController {
                 return Result.error("No permission");
             }
             Long userId = (Long) request.getAttribute("userId");
-            String kycFiles = params.get("kycFiles") == null ? null : params.get("kycFiles").toString();
+            Long identityAssetId = readLong(params.get("identityAssetId"));
+            Long paymentQrAssetId = readLong(params.get("paymentQrAssetId"));
+            String sourceDescription = params.get("sourceDescription") == null ? null : params.get("sourceDescription").toString();
             String remark = params.get("remark") == null ? null : params.get("remark").toString();
-            userService.submitKyc(userId, kycFiles, remark);
+            userService.submitKyc(userId, identityAssetId, paymentQrAssetId, sourceDescription, remark);
             return Result.success();
         } catch (Exception e) {
             return com.overseas.purchase.common.PublicErrorResponse.from("请求处理失败，请稍后重试", e);
@@ -125,6 +127,17 @@ public class UserController {
             return Result.success();
         } catch (Exception e) {
             return com.overseas.purchase.common.PublicErrorResponse.from("请求处理失败，请稍后重试", e);
+        }
+    }
+
+    private Long readLong(Object value) {
+        if (value == null) {
+            return null;
+        }
+        try {
+            return Long.valueOf(String.valueOf(value));
+        } catch (NumberFormatException e) {
+            return null;
         }
     }
 }

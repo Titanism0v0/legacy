@@ -78,7 +78,7 @@ import { connect, sendChat, onMessage, offMessage } from '../utils/chatSocket'
 import Avatar from '@/components/Avatar.vue'
 
 export default {
-  name: 'Chat',
+  name: 'ChatCenter',
   components: { Avatar },
   data() {
     return {

@@ -8,8 +8,8 @@ services:
       MYSQL_DATABASE: overseas_purchase
     volumes:
       - mysqldata:/var/lib/mysql
-      # 一次性初始化脚本：schema.sql / data.sql 放这里（首次创建容器时会执行）
-      - ${DEPLOY_DIR}/mysql/init:/docker-entrypoint-initdb.d:ro
+      # Schema is owned by Flyway inside the backend artifact. Do not mount
+      # legacy schema.sql here: a non-empty database would skip V1 baselining.
     networks:
       - overseas
 
@@ -39,6 +39,7 @@ services:
       DB_USERNAME: ${DB_USERNAME}
       DB_PASSWORD: ${DB_PASSWORD}
       JWT_SECRET: ${JWT_SECRET}
+      JWT_EXPIRATION_MS: ${JWT_EXPIRATION_MS:-86400000}
       PAYMENT_DOMAIN: ${PAYMENT_DOMAIN}
       PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-LEGACY_QR}
       FILE_UPLOAD_PATH: ${FILE_UPLOAD_PATH:-/app/uploads/}

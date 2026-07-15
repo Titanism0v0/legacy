@@ -9,7 +9,6 @@
 - `$DEPLOY_DIR/frontend/dist`（由 CI 覆盖）
 - `$DEPLOY_DIR/backend/app.jar`（由 CI 覆盖，建议命名固定为 `app.jar`）
 - `$DEPLOY_DIR/backend/uploads`（上传/回显使用，持久化）
-- `$DEPLOY_DIR/mysql/init`（放 `schema.sql` / `data.sql`，用于首次初始化）
 - `$DEPLOY_DIR/nginx/default.conf`（由本仓库文件挂载，通常你把 `deploy/` 整体放到服务器即可）
 
 ## 1) 服务器端创建运行时环境变量（只需一次）
@@ -29,12 +28,27 @@
 
 > 注意：CI/CD 不会帮你生成 `.env`，密钥请自己填写。
 
-## 2) 首次初始化 MySQL
-把以下脚本拷贝到 `$DEPLOY_DIR/mysql/init/`：
-- `src/main/resources/db/schema.sql`
-- （可选）`src/main/resources/db/data.sql`
+JWT 必须在服务器上生成后写入 `.env`，不要复用示例值：
 
-然后启动 docker-compose，会由 MySQL 容器自动执行 `docker-entrypoint-initdb.d/` 下脚本完成建库建表。
+```bash
+openssl rand -hex 64
+```
+
+将输出填入 `JWT_SECRET=`。后端会拒绝空值、占位值、旧仓库默认值和不足 64 UTF-8 字节的密钥；轮换该值会使所有旧登录 Token 失效，需通知用户重新登录。
+
+首次管理员不再由初始化 SQL 写入固定账号或固定密码。由受控运维终端生成 BCrypt 哈希并在受保护的 MySQL 会话中创建管理员；密码不应出现在 shell 历史、Git、日志或 SQL 文件中。例如服务器已安装 `htpasswd` 时：
+
+```bash
+read -rsp "Admin password: " ADMIN_PASSWORD; echo
+ADMIN_HASH="$(htpasswd -bnBC 12 '' "$ADMIN_PASSWORD" | tr -d ':\n')"
+unset ADMIN_PASSWORD
+printf '%s\n' "$ADMIN_HASH"
+```
+
+只将输出的哈希粘贴到受保护的数据库会话；完成建号后清空终端缓冲和临时文件。
+
+## 2) 首次初始化 MySQL
+启动 docker-compose 后，由后端 JAR 内的 Flyway 负责建表和版本校验；迁移失败会阻止后端启动。不要再向 MySQL 初始化目录复制或导入历史 `schema.sql`。如需在非生产环境重建演示数据，请使用 `scripts/mysql_rebuild_and_verify.sh --mode rebuild`，并显式提供可访问的 `MIGRATION_DB_URL`。
 
 ## 3) 启动服务
 在 `$DEPLOY_DIR` 目录下执行（确保 docker 与 compose 都可用）：
@@ -73,5 +87,17 @@
 
 ## 7) 自动部署与回滚约束
 
-`.github/workflows/auto-deploy.yml` 仍按原流程构建 `frontend/dist` 与后端 JAR，替换前备份当前 `app.jar`，重启 `backend` 后检查 `/` 和 `/api/product/list?...`。后端重启或健康检查失败时会恢复备份 JAR。本次准备不改变这些备份、健康检查或 JAR 回滚步骤。
+自动部署为每个 commit 创建不可变 `release ID`（短 SHA）目录，并在激活前创建同一 ID 的四件套备份：
+
+```text
+backups/<release-id>/frontend-dist.tar.gz
+backups/<release-id>/app.jar
+backups/<release-id>/database.sql.gz
+backups/<release-id>/uploads.tar.gz
+backups/<release-id>/manifest.sha256
+```
+
+工作流会校验 manifest，停止 backend 写入，激活同一 release 的 dist/JAR，重启 backend 与 nginx，并检查 `/` 和 `/api/product/list?...`。激活或健康检查失败时，工作流调用 `deploy/scripts/rollback-release.sh <release-id> --yes` 恢复同一组 dist、JAR、数据库和 uploads。
+
+脚本只能在已配置 `.env`、MySQL 容器运行且 `DEPLOY_DIR` 为绝对路径的部署主机上执行。不要在本地或生产之外未经演练地手工传递 `--yes`。
 

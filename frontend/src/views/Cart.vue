@@ -129,7 +129,7 @@ import currencyMixin from '@/mixins/currencyMixin'
 import FeeRuleDialog from '@/components/FeeRuleDialog.vue'
 
 export default {
-  name: 'Cart',
+  name: 'ShoppingCart',
   components: { FeeRuleDialog },
   mixins: [currencyMixin],
   data() {

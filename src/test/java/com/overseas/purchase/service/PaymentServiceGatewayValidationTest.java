@@ -95,6 +95,19 @@ class PaymentServiceGatewayValidationTest {
         verify(fixtures.orderService, never()).markPaid(any(), any());
     }
 
+    @Test
+    void manualPaymentBindsOwnedProofAssetInsteadOfPersistingPublicUrl() {
+        Fixtures fixtures = new Fixtures();
+        fixtures.order.setStatus("PAYMENT_PROCESSING");
+        fixtures.txn.setChannel("LEGACY_QR");
+        fixtures.txn.setStatus("AWAIT_BUYER_TRANSFER");
+
+        fixtures.service.confirmPayment(10L, 333L, 20L, "USER");
+
+        verify(fixtures.privateUploadService).bindPaymentProof(333L, 20L, 10L);
+        verify(fixtures.orderService).markPaymentSubmitted(10L, "LEGACY_QR", "333");
+    }
+
     private static class Fixtures {
         private final OrderMapper orderMapper = mock(OrderMapper.class);
         private final PaymentTxnMapper paymentTxnMapper = mock(PaymentTxnMapper.class);
@@ -102,10 +115,11 @@ class PaymentServiceGatewayValidationTest {
         private final OrderService orderService = mock(OrderService.class);
         private final PaymentProviderFactory paymentProviderFactory = mock(PaymentProviderFactory.class);
         private final PaymentProvider provider = mock(PaymentProvider.class);
+        private final PrivateUploadService privateUploadService = mock(PrivateUploadService.class);
         private final Order order = new Order();
         private final PaymentTxn txn = new PaymentTxn();
         private final PaymentService service = new PaymentService(
-                orderMapper, paymentTxnMapper, userMapper, orderService, paymentProviderFactory, new ObjectMapper());
+                orderMapper, paymentTxnMapper, userMapper, orderService, paymentProviderFactory, new ObjectMapper(), privateUploadService);
 
         private Fixtures() {
             order.setId(10L);

@@ -79,19 +79,22 @@
       class="pagination"
     />
 
-    <el-dialog title="商家资料详情" :visible.sync="kycDialogVisible" width="720px">
+    <el-dialog title="商家资料详情" :visible.sync="kycDialogVisible" width="720px" @close="clearKycPreviews">
       <div v-if="currentSeller">
         <el-descriptions :column="1" border>
           <el-descriptions-item label="商家">{{ currentSeller.nickname || currentSeller.username }}</el-descriptions-item>
           <el-descriptions-item label="审核状态">{{ currentSeller.kycStatus || 'UNSUBMITTED' }}</el-descriptions-item>
           <el-descriptions-item label="身份证明">
-            <a v-if="kycDetail.identityDocUrl" :href="kycDetail.identityDocUrl" target="_blank">{{ kycDetail.identityDocUrl }}</a>
+            <div v-if="kycDetail.identityAssetId">
+              <el-button size="mini" @click="previewKycAsset(kycDetail.identityAssetId, 'identityPreviewUrl')">查看身份证明</el-button>
+              <img v-if="identityPreviewUrl" :src="identityPreviewUrl" class="payment-preview" />
+            </div>
             <span v-else>-</span>
           </el-descriptions-item>
           <el-descriptions-item label="收款码">
-            <div v-if="kycDetail.paymentQrUrl">
-              <a :href="kycDetail.paymentQrUrl" target="_blank">{{ kycDetail.paymentQrUrl }}</a>
-              <img :src="kycDetail.paymentQrUrl" class="payment-preview" />
+            <div v-if="kycDetail.paymentQrAssetId">
+              <el-button size="mini" @click="previewKycAsset(kycDetail.paymentQrAssetId, 'paymentQrPreviewUrl')">查看收款码</el-button>
+              <img v-if="paymentQrPreviewUrl" :src="paymentQrPreviewUrl" class="payment-preview" />
             </div>
             <span v-else>-</span>
           </el-descriptions-item>
@@ -109,6 +112,7 @@
 <script>
 import { userApi } from '../../api'
 import Avatar from '@/components/Avatar.vue'
+import axios from '@/utils/axios'
 
 export default {
   name: 'UserManage',
@@ -124,10 +128,12 @@ export default {
       kycDialogVisible: false,
       currentSeller: null,
       kycDetail: {
-        identityDocUrl: '',
-        paymentQrUrl: '',
+        identityAssetId: null,
+        paymentQrAssetId: null,
         sourceDescription: ''
-      }
+      },
+      identityPreviewUrl: '',
+      paymentQrPreviewUrl: ''
     }
   },
   created() {
@@ -170,16 +176,34 @@ export default {
     },
     viewKyc(row) {
       this.currentSeller = row
-      this.kycDetail = { identityDocUrl: '', paymentQrUrl: '', sourceDescription: '' }
+      this.clearKycPreviews()
+      this.kycDetail = { identityAssetId: null, paymentQrAssetId: null, sourceDescription: '' }
       if (row.kycFiles) {
         try {
           const parsed = JSON.parse(row.kycFiles)
-          this.kycDetail.identityDocUrl = parsed.identityDocUrl || ''
-          this.kycDetail.paymentQrUrl = parsed.paymentQrUrl || ''
+          this.kycDetail.identityAssetId = Number(parsed.identityAssetId) || null
+          this.kycDetail.paymentQrAssetId = Number(parsed.paymentQrAssetId) || null
           this.kycDetail.sourceDescription = parsed.sourceDescription || ''
-        } catch (e) {}
+        } catch (e) {
+          // Older KYC records may not contain private asset metadata.
+        }
       }
       this.kycDialogVisible = true
+    },
+    async previewKycAsset(assetId, target) {
+      try {
+        const res = await axios.get(`/private-file/${assetId}`, { responseType: 'blob' })
+        if (this[target]) URL.revokeObjectURL(this[target])
+        this[target] = URL.createObjectURL(res.data)
+      } catch (e) {
+        this.$message.error(e.message || '无法读取私有材料')
+      }
+    },
+    clearKycPreviews() {
+      if (this.identityPreviewUrl) URL.revokeObjectURL(this.identityPreviewUrl)
+      if (this.paymentQrPreviewUrl) URL.revokeObjectURL(this.paymentQrPreviewUrl)
+      this.identityPreviewUrl = ''
+      this.paymentQrPreviewUrl = ''
     },
     async auditKyc(row, action) {
       let remark = ''
@@ -259,4 +283,3 @@ export default {
   background: #fff;
 }
 </style>
-

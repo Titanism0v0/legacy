@@ -36,7 +36,11 @@
 
 ```powershell
 mvn -q test
-npm.cmd run build
+npm.cmd --prefix frontend ci
+npm.cmd --prefix frontend run test:unit
+npm.cmd --prefix frontend run lint
+npm.cmd --prefix frontend run build
+npm.cmd --prefix frontend audit --omit=dev
 docker compose -f deploy\docker-compose.yml --env-file deploy\.env.example config --quiet
 powershell -ExecutionPolicy Bypass -File .\scripts\compare_performance.ps1 -BeforeBaseUrl "http://localhost:8080/api" -Iterations 3 -Warmup 1
 ```
@@ -70,3 +74,18 @@ powershell -ExecutionPolicy Bypass -File .\scripts\compare_performance.ps1 -Befo
 - 请求 `GET /favicon.ico`，确认 HTTP 200，`Content-Type` 为 `image/x-icon`、`image/vnd.microsoft.icon` 或等价图标类型，响应体不是 `index.html`。
 - 人为使用不存在的商品/社区图片，确认页面自动显示 `/placeholder.svg`。
 - 断开后端后检查首页、商品详情和社区页，确认显示空态或简短错误提示，页面不白屏。
+## 11. P0 安全加固检查（私有文件、密码与 JWT）
+
+- [x] 匿名 `GET /api/upload/avatar/{file}` 可读取公开头像；匿名 `GET /api/upload/kyc/{file}`、`/api/upload/payment-proof/{file}` 和 `/api/private-file/{id}` 返回 401/404。（2026-07-15 本地一次性环境）
+- [x] KYC 所有者与管理员可经 `/api/private-file/{assetId}` 查看材料；普通陌生用户返回 403/404。（2026-07-15 本地一次性环境）
+- [x] 已绑定付款凭证仅买家、订单卖家和管理员可查看；付款页收款码通过带 Token 的 Blob 请求展示，不存在公开静态 URL。（浏览器覆盖买家/管理员，权限回归测试覆盖订单卖家）
+- [x] 新注册用户密码以 `$2` 开头；旧 MD5 用户正确登录后升级为 BCrypt，错误密码不改变原哈希。（浏览器注册 + 后端回归测试）
+- [ ] 服务器 `.env` 配置随机 `JWT_SECRET`；轮换后旧 Token 返回 401，新登录 Token 可访问受保护接口。
+- [x] 发布此协议变更前备份数据库、上传目录、前端 dist 和后端 JAR；回滚必须恢复同一版本组。（2026-07-15 release `local-p1-20260715` 实演）
+
+## 12. P1 发布组回滚检查（非生产环境）
+
+- [x] 执行 `deploy/scripts/create-release-backup.sh <release-id>` 后，确认四件套文件和 `manifest.sha256` 存在且 `sha256sum -c` 通过。（`local-p1-20260715`）
+- [x] 激活测试 release 后人为制造健康检查失败，确认同一 release ID 的回滚脚本被调用。（无效 JAR 导致健康检查超时）
+- [x] 回滚后比对 frontend dist、JAR、数据库行数和 uploads 样本哈希；不得只恢复 JAR。（三项文件哈希完全一致，行数恢复为 `6/4/1/3`）
+- [x] 根路径和 `GET /api/product/list?status=ON_SALE&page=1&size=1` 均恢复健康。（均为 HTTP 200）

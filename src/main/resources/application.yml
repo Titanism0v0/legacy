@@ -34,10 +34,13 @@ spring:
   sql:
     init:
       mode: never
-      encoding: UTF-8
-      schema-locations: classpath:db/schema.sql
-      data-locations: classpath:db/data.sql
-      continue-on-error: true
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+    baseline-version: 1
+    validate-on-migrate: true
+    clean-disabled: true
   servlet:
     multipart:
       max-file-size: 5MB
@@ -57,8 +60,8 @@ mybatis-plus:
   type-aliases-package: com.overseas.purchase.entity
 
 jwt:
-  secret: ${JWT_SECRET:overseas-purchase-system-secret-key-2024-please-change-me-64bytes-long-123456}
-  expiration: 86400000
+  secret: ${JWT_SECRET:}
+  expiration: ${JWT_EXPIRATION_MS:86400000}
 
 file:
   upload:

@@ -1,6 +1,9 @@
 package com.overseas.purchase.controller;
 
 import com.overseas.purchase.common.Result;
+import com.overseas.purchase.entity.UploadAsset;
+import com.overseas.purchase.service.PrivateUploadService;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -12,6 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import javax.servlet.http.HttpServletResponse;
+import javax.servlet.http.HttpServletRequest;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -34,6 +38,7 @@ import java.util.UUID;
 @Slf4j
 @RestController
 @RequestMapping("/upload")
+@RequiredArgsConstructor
 public class UploadController {
 
     private static final long MAX_UPLOAD_SIZE_BYTES = 5L * 1024 * 1024;
@@ -47,35 +52,44 @@ public class UploadController {
         put("gif", "image/gif");
     }};
 
+    private final PrivateUploadService privateUploadService;
+
     @Value("${file.upload.path:./uploads/}")
     private String uploadDir;
 
     @PostMapping("/avatar")
-    public Result<Map<String, String>> uploadAvatar(@RequestParam("file") MultipartFile file) {
+    public Result<Map<String, Object>> uploadAvatar(@RequestParam("file") MultipartFile file) {
         return uploadFile(file, "avatar");
     }
 
     @PostMapping("/product")
-    public Result<Map<String, String>> uploadProductImage(@RequestParam("file") MultipartFile file) {
+    public Result<Map<String, Object>> uploadProductImage(@RequestParam("file") MultipartFile file) {
         return uploadFile(file, "product");
     }
 
     @PostMapping("/kyc")
-    public Result<Map<String, String>> uploadKycFile(@RequestParam("file") MultipartFile file) {
-        return uploadFile(file, "kyc");
+    public Result<Map<String, Object>> uploadKycFile(@RequestParam("file") MultipartFile file,
+                                                      @RequestParam(defaultValue = "KYC_IDENTITY") String assetType,
+                                                      HttpServletRequest request) {
+        if (!PrivateUploadService.KYC_IDENTITY.equals(assetType)
+                && !PrivateUploadService.KYC_PAYMENT_QR.equals(assetType)) {
+            return Result.error("Invalid KYC asset type");
+        }
+        return uploadPrivateFile(file, assetType, request);
     }
 
     @PostMapping("/payment-proof")
-    public Result<Map<String, String>> uploadPaymentProof(@RequestParam("file") MultipartFile file) {
-        return uploadFile(file, "payment-proof");
+    public Result<Map<String, Object>> uploadPaymentProof(@RequestParam("file") MultipartFile file,
+                                                           HttpServletRequest request) {
+        return uploadPrivateFile(file, PrivateUploadService.PAYMENT_PROOF, request);
     }
 
     @PostMapping("/community")
-    public Result<Map<String, String>> uploadCommunityFile(@RequestParam("file") MultipartFile file) {
+    public Result<Map<String, Object>> uploadCommunityFile(@RequestParam("file") MultipartFile file) {
         return uploadFile(file, "community");
     }
 
-    private Result<Map<String, String>> uploadFile(MultipartFile file, String subDir) {
+    private Result<Map<String, Object>> uploadFile(MultipartFile file, String subDir) {
         if (file.isEmpty()) {
             return Result.error("上传文件不能为空");
         }
@@ -100,11 +114,37 @@ public class UploadController {
             file.transferTo(dest);
             log.info("{} 图片已保存至: {}", subDir, dest.getAbsolutePath());
 
-            Map<String, String> map = new HashMap<>();
+            Map<String, Object> map = new HashMap<>();
             map.put("url", "/api/upload/" + subDir + "/" + fileName);
             return Result.success(map);
         } catch (IOException e) {
             log.error("文件上传失败", e);
+            return com.overseas.purchase.common.PublicErrorResponse.from("文件上传失败，请稍后重试", e);
+        }
+    }
+
+    private Result<Map<String, Object>> uploadPrivateFile(MultipartFile file,
+                                                           String assetType,
+                                                           HttpServletRequest request) {
+        if (file == null || file.isEmpty()) {
+            return Result.error("上传文件不能为空");
+        }
+        Long ownerUserId = request == null ? null : (Long) request.getAttribute("userId");
+        if (ownerUserId == null) {
+            return Result.error(401, "Unauthorized");
+        }
+        try {
+            String extension = extractExtension(file.getOriginalFilename());
+            String validationError = validateUploadFile(file, extension);
+            if (validationError != null) {
+                return Result.error(validationError);
+            }
+            UploadAsset asset = privateUploadService.savePrivate(file, ownerUserId, assetType, extension);
+            Map<String, Object> map = new HashMap<>();
+            map.put("assetId", asset.getId());
+            return Result.success(map);
+        } catch (Exception e) {
+            log.warn("Private upload failed; assetType={} failureType={}", assetType, e.getClass().getName());
             return com.overseas.purchase.common.PublicErrorResponse.from("文件上传失败，请稍后重试", e);
         }
     }
