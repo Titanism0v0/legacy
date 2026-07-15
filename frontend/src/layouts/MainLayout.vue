@@ -37,7 +37,7 @@
           </el-button>
 
           <el-select
-            v-model="currentCurrency"
+            :value="currentCurrency"
             placeholder="选择币种"
             size="small"
             class="currency-select"
@@ -87,7 +87,6 @@ export default {
   data() {
     return {
       currencies,
-      currentCurrency: this.$store.state.currency || 'CNH',
       isDarkMode: localStorage.getItem('theme') !== 'light',
       chatPollTimer: null,
       onSocketMessage: null
@@ -120,9 +119,6 @@ export default {
     showChatNav(val) {
       if (val) this.setupChatUnread()
       else this.teardownChatUnread()
-    },
-    '$store.state.currency'(v) {
-      this.currentCurrency = v
     }
   },
   mounted() {

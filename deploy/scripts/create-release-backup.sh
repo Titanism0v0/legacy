@@ -61,7 +61,7 @@ docker exec -e "MYSQL_PWD=$mysql_password" "$mysql_container" \
   | gzip -c > "$backup_root/database.sql.gz"
 
 (cd "$backup_root" && sha256sum frontend-dist.tar.gz app.jar database.sql.gz uploads.tar.gz > manifest.sha256)
-sha256sum -c "$backup_root/manifest.sha256"
+(cd "$backup_root" && sha256sum -c manifest.sha256)
 printf '%s\n' "$release_id" > "$backup_root/release-id"
 
 trap - ERR

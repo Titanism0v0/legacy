@@ -54,6 +54,7 @@ export default {
     },
     generatedBackgroundColor() {
       if (this.backgroundColor) return this.backgroundColor
+      const name = this.name || ''
       
       // 根据名字生成固定的背景色
       const colors = [
@@ -68,8 +69,8 @@ export default {
       ]
       
       let hash = 0
-      for (let i = 0; i < this.name.length; i++) {
-        hash = this.name.charCodeAt(i) + ((hash << 5) - hash)
+      for (let i = 0; i < name.length; i++) {
+        hash = name.charCodeAt(i) + ((hash << 5) - hash)
       }
       
       const index = Math.abs(hash) % colors.length

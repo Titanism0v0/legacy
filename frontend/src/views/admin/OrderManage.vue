@@ -98,7 +98,12 @@
       </el-table-column>
     </el-table>
 
-    <el-dialog title="订单详情" :visible.sync="detailDialogVisible" width="760px">
+    <el-dialog
+      title="订单详情"
+      :visible.sync="detailDialogVisible"
+      width="760px"
+      @closed="clearPaymentProofPreview"
+    >
       <div v-if="currentOrder" class="order-detail-card">
         <div class="info-section">
           <h4>基本信息</h4>
@@ -178,6 +183,23 @@
             <span>卖家：{{ currentOrder.sellerNickname || '-' }}</span>
           </div>
         </div>
+
+        <div v-if="currentOrder.paymentProof" class="info-section">
+          <h4>付款凭证</h4>
+          <el-button
+            size="small"
+            :loading="paymentProofLoading"
+            @click="previewPaymentProof"
+          >
+            查看付款凭证
+          </el-button>
+          <img
+            v-if="paymentProofPreviewUrl"
+            :src="paymentProofPreviewUrl"
+            alt="付款凭证"
+            class="payment-proof-preview"
+          />
+        </div>
       </div>
     </el-dialog>
   </div>
@@ -186,6 +208,7 @@
 <script>
 import { formatPriceDisplay } from '@/utils/currency'
 import { orderApi } from '../../api'
+import axios from '@/utils/axios'
 
 export default {
   name: 'AdminOrderManage',
@@ -196,16 +219,43 @@ export default {
       loading: false,
       detailDialogVisible: false,
       currentOrder: null,
+      paymentProofLoading: false,
+      paymentProofPreviewUrl: '',
       selectedOrders: []
     }
   },
   created() {
     this.loadOrders()
   },
+  beforeDestroy() {
+    this.clearPaymentProofPreview()
+  },
   methods: {
     viewDetail(order) {
+      this.clearPaymentProofPreview()
       this.currentOrder = order
       this.detailDialogVisible = true
+    },
+    async previewPaymentProof() {
+      const assetId = Number(this.currentOrder && this.currentOrder.paymentProof)
+      if (!assetId) {
+        this.$message.error('付款凭证信息无效')
+        return
+      }
+      this.paymentProofLoading = true
+      try {
+        const res = await axios.get(`/private-file/${assetId}`, { responseType: 'blob' })
+        this.clearPaymentProofPreview()
+        this.paymentProofPreviewUrl = URL.createObjectURL(res.data)
+      } catch (error) {
+        this.$message.error(error.message || '无法读取付款凭证')
+      } finally {
+        this.paymentProofLoading = false
+      }
+    },
+    clearPaymentProofPreview() {
+      if (this.paymentProofPreviewUrl) URL.revokeObjectURL(this.paymentProofPreviewUrl)
+      this.paymentProofPreviewUrl = ''
     },
     async loadOrders() {
       this.loading = true
@@ -414,6 +464,15 @@ export default {
 .product-cell {
   display: flex;
   align-items: center;
+}
+
+.payment-proof-preview {
+  display: block;
+  max-width: 320px;
+  max-height: 420px;
+  margin-top: 16px;
+  border-radius: 8px;
+  object-fit: contain;
 }
 
 .product-img {
