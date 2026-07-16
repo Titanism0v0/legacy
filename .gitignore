@@ -48,6 +48,7 @@ uploads/
 # Codex / local automation artifacts
 .playwright-mcp/
 .superpowers/
+.worktrees/
 codex_tmp_video/
 codex_tmp_video2/
 
