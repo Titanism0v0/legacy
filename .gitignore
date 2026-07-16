@@ -54,6 +54,7 @@ codex_tmp_video2/
 
 # Secrets
 keys/
+deploy/nginx/tls/
 *.pem
 *.key
 *_private_key.txt

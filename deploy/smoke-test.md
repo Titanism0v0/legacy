@@ -97,3 +97,11 @@ powershell -ExecutionPolicy Bypass -File .\scripts\compare_performance.ps1 -Befo
 - [ ] 在非生产 Runner 连续触发两个部署，确认第二个排队且第一个不会被取消。
 - [ ] 人为制造 readiness/业务健康检查失败，确认同一 release ID 的 dist、JAR、数据库和 uploads 整组回滚，工作流最终返回失败。
 - [ ] 失败诊断只包含 commit、release ID、容器状态、备份文件名和大小，不包含 `.env`、Token、数据库密码或第三方密钥。
+
+## 14. HTTPS、CORS 与安全响应头
+
+- [ ] `nginx -t` 对实际 HTTPS 配置返回成功；证书和私钥通过只读目录挂载，仓库和日志中没有密钥内容。
+- [ ] `curl -I http://<实际域名>/` 返回 308 到同一 HTTPS 路径，证书链有效且仅启用 TLS 1.2/1.3。
+- [ ] HTTPS 响应包含 HSTS、CSP、`X-Content-Type-Options`、`Referrer-Policy` 和 frame 限制。
+- [ ] 配置在 `CORS_ALLOWED_ORIGINS` 中的 HTTPS Origin 预检成功，并返回准确 Origin 与 credentials；随机 Origin 返回 403 且没有通配允许头。
+- [ ] `/api/product/list`、授权私有文件 Blob 和 `/api/ws/chat` 路径未改变；浏览器无 mixed-content、CORS 或 WebSocket Upgrade 错误。

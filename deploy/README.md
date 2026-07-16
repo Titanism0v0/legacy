@@ -83,9 +83,12 @@ printf '%s\n' "$ADMIN_HASH"
 
 ## 6) HTTP/IP 与 HTTPS 准备
 
-- 当前 `deploy/nginx/default.conf` 继续提供 HTTP/IP 兼容模式，不要求域名或证书。
-- `deploy/nginx/https.example.conf` 仅为示例，不会被 Compose 自动挂载，也不会申请证书。
-- 启用 HTTPS 前，运维人员必须填写实际解析的域名、挂载真实证书，并同步填写 `PAYMENT_DOMAIN` 与支付回调地址。
+- 当前 `deploy/nginx/default.conf` 继续提供 HTTP/IP 兼容模式，并带基础 CSP、frame、MIME 嗅探和 Referrer 安全头；该模式不适合公网传输 JWT、KYC 或付款凭证。
+- `deploy/nginx/https.example.conf` 提供 HTTP 308 跳转、TLS 1.2/1.3、HSTS 和安全头示例，不会申请证书，也不包含虚构域名。
+- 启用 HTTPS 前，运维人员必须将示例复制为服务器上的实际配置，填写已解析域名，把真实证书和私钥放进权限受控的 `TLS_CERT_DIR`，再将 `NGINX_CONFIG_PATH` 指向该配置。Compose 会把证书目录只读挂载到 `/run/secrets`。
+- 生产 `CORS_ALLOWED_ORIGINS` 必须是实际 HTTPS 前端 Origin（多个值用英文逗号分隔），禁止 `*`、路径、查询参数和用户信息。默认 localhost 值仅用于本地联调。
+- 切换前执行 `nginx -t`；切换后使用 `curl` 检查 HTTP 跳转、证书链、HSTS/CSP、合法 Origin 预检和随机 Origin 拒绝。
+- 同步填写 `PAYMENT_DOMAIN` 与支付回调地址，避免 mixed-content。
 - 无论使用 HTTP 还是 HTTPS，都必须保留 `/api/` 原路径反代。后端 `context-path=/api`，因此 `proxy_pass http://backend:8080` 不能追加会剥离 `/api` 的尾斜杠。
 - `/api/ws/` 必须继续传递 `Upgrade`/`Connection`，最终 WebSocket 地址为 `/api/ws/chat`。
 
