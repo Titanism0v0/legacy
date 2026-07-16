@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { readFile } from 'node:fs/promises'
+import { readFile, readdir } from 'node:fs/promises'
 import vm from 'node:vm'
 
 async function loadResponseSuccessHandler() {
@@ -171,4 +171,36 @@ test('production deployment is serialized and protected by an environment', asyn
   assert.match(source, /deploy-production:[\s\S]*?needs: build-release/)
   assert.match(source, /environment:\s+name: production/)
   assert.match(source, /Deploy summary: commit=%s release=%s target=%s backup=%s/)
+})
+
+test('production source and payment docs do not expose debug output or a public QR asset', async () => {
+  async function collectSources(directory) {
+    const entries = await readdir(directory, { withFileTypes: true })
+    const sources = []
+    for (const entry of entries) {
+      const path = new URL(`${entry.name}${entry.isDirectory() ? '/' : ''}`, directory)
+      if (entry.isDirectory()) {
+        sources.push(...await collectSources(path))
+      } else if (/\.(?:js|vue)$/.test(entry.name)) {
+        sources.push(path)
+      }
+    }
+    return sources
+  }
+
+  const sourceFiles = await collectSources(new URL('../src/', import.meta.url))
+  for (const file of sourceFiles) {
+    const source = await readFile(file, 'utf8')
+    assert.doesNotMatch(source, /\bconsole\.(?:log|warn|error|debug|info)\s*\(/, file.pathname)
+  }
+
+  const eslintConfig = await readFile(new URL('../.eslintrc.cjs', import.meta.url), 'utf8')
+  assert.match(eslintConfig, /'no-console':\s*process\.env\.NODE_ENV === 'production' \? 'error'/)
+  await assert.rejects(readFile(new URL('../../src/main/resources/static/qrcode.png', import.meta.url)))
+
+  for (const doc of ['../../docs/修复说明.md', '../../docs/收款码使用说明.md']) {
+    const content = await readFile(new URL(doc, import.meta.url), 'utf8')
+    assert.doesNotMatch(content, /(?:static|public)\/qrcode\.png|qrcode-image-path/)
+    assert.match(content, /\/api\/private-file\/\{assetId\}/)
+  }
 })

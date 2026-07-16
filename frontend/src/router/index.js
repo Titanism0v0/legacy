@@ -224,20 +224,12 @@ router.beforeEach((to, from, next) => {
   const token = store.state.token
   const user = store.state.user
   
-  // 调试信息
-  if (to.meta.role) {
-    console.log('路由守卫 - 目标路由需要角色:', to.meta.role)
-    console.log('路由守卫 - 当前用户:', user)
-    console.log('路由守卫 - 用户角色:', user ? user.role : 'null')
-  }
-  
   if (to.meta.requiresAuth && !token) {
     next('/login')
   } else if (to.meta.role) {
     // 检查用户角色
     const userRole = user ? user.role : null
     if (!user || !userRole || !to.meta.role.includes(userRole)) {
-      console.log('路由守卫 - 权限不足，跳转到首页')
       next('/home')
     } else {
       next()

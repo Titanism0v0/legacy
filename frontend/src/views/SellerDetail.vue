@@ -143,8 +143,7 @@ export default {
             avatar: first.sellerAvatar
           }
         }
-      } catch (error) {
-        console.error(error)
+      } catch {
         this.$message.error('加载商品失败')
       } finally {
         this.loading = false
@@ -165,8 +164,7 @@ export default {
         const res = await sellerReviewApi.getList(Number(this.sellerId))
         const list = (res && res.data) ? res.data : (Array.isArray(res) ? res : [])
         this.reviewList = Array.isArray(list) ? list : []
-      } catch (e) {
-        console.error(e)
+      } catch {
         this.reviewList = []
       } finally {
         this.reviewsLoading = false
