@@ -17,6 +17,23 @@ jobs:
     name: Backend tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: flyway-ci-only-password
+          MYSQL_DATABASE: overseas_purchase_flyway_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pflyway-ci-only-password"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    env:
+      FLYWAY_IT_JDBC_URL: jdbc:mysql://127.0.0.1:3306/overseas_purchase_flyway_test?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+      FLYWAY_IT_JDBC_USER: root
+      FLYWAY_IT_JDBC_PASSWORD: flyway-ci-only-password
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -30,6 +47,12 @@ jobs:
 
       - name: Run backend tests
         run: mvn -q test
+
+      - name: Verify Flyway integration was not skipped
+        run: >-
+          python -c "import xml.etree.ElementTree as ET;
+          root=ET.parse('target/surefire-reports/TEST-com.overseas.purchase.config.FlywayMigrationTest.xml').getroot();
+          assert int(root.attrib.get('skipped', '-1')) == 0, root.attrib"
 
       - name: Upload backend test reports
         if: always()
@@ -109,3 +132,41 @@ jobs:
           else
             git diff --check HEAD~1 HEAD
           fi
+
+  browser-smoke:
+    name: Browser smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 18
+        uses: actions/setup-node@v4
+        with:
+          node-version: "18"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run browser protocol smoke three times
+        run: npm run test:e2e
+
+      - name: Upload Playwright failure evidence
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-failure-evidence
+          path: |
+            frontend/test-results/playwright/
+            frontend/playwright-report/
+          retention-days: 7
+          if-no-files-found: warn

@@ -38,12 +38,15 @@
 mvn -q test
 npm.cmd --prefix frontend ci
 npm.cmd --prefix frontend run test:unit
+npm.cmd --prefix frontend run test:e2e
 npm.cmd --prefix frontend run lint
 npm.cmd --prefix frontend run build
 npm.cmd --prefix frontend audit --omit=dev
 docker compose -f deploy\docker-compose.yml --env-file deploy\.env.example config --quiet
 powershell -ExecutionPolicy Bypass -File .\scripts\compare_performance.ps1 -BeforeBaseUrl "http://localhost:8080/api" -Iterations 3 -Warmup 1
 ```
+
+PR CI 的 `Backend tests` 使用一次性 MySQL 8.0 服务设置 `FLYWAY_IT_*`，并解析 Surefire XML 强制 `FlywayMigrationTest` 的 skipped 数为 0。`Browser smoke` 启动真实 Vue 开发服务器，以固定、无生产数据的网络夹具验证浏览器协议；CI 将全部 Chromium 用例重复三次，失败时上传 screenshot、video、trace 和 HTML 报告。该浏览器 Job 不代替部署后真实后端/数据库冒烟。
 
 ## 7. 演示数据检查
 
