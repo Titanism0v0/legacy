@@ -80,6 +80,8 @@ printf '%s\n' "$ADMIN_HASH"
   - 因此 backend 容器必须用挂载目录作为工作目录并挂载 `backend/uploads` 到容器 `/app/uploads`
 - Redis 默认作为可开关缓存中间件使用，部署环境可设置 `PERFORMANCE_REDIS_ENABLED=true` 开启分类、汇率等高频只读接口缓存
 - JVM GC 日志默认写入 backend 容器的 `/app/logs/gc.log`，可配合性能压测脚本记录优化前后的响应时间与 GC 行为
+- Actuator 只暴露 `/api/actuator/health` 和 `/api/actuator/health/readiness`，且不显示组件或异常详情；部署先检查 readiness，再检查首页和业务接口。
+- 应用日志持久化到 `backend/logs` 并按大小/日期轮转，Nginx access log 不记录查询串，告警阈值和故障注入步骤见 `deploy/observability.md`。
 
 ## 6) HTTP/IP 与 HTTPS 准备
 

@@ -104,6 +104,7 @@ check_url() {
   return 1
 }
 
+check_url "http://127.0.0.1/api/actuator/health/readiness" '"status":"UP"'
 check_url "http://127.0.0.1/"
 check_url "http://127.0.0.1/api/product/list?status=ON_SALE&page=1&size=1" '"code":200'
 echo "Rollback completed from verified backup: $backup_root"

@@ -40,6 +40,7 @@ public class WebConfig implements WebMvcConfigurer {
                         "/user/reset-password-by-questions",
                         "/payment/notify/wechat",
                         "/payment/notify/alipay",
+                        "/actuator/health/**",
                         "/static/**",
                         "/seller-review/list"
                 );

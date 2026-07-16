@@ -25,7 +25,7 @@ class WebConfigSecurityEndpointTest {
         List<String> excludePatterns = excludePatterns(registrations(registry).get(0));
         assertThat(excludePatterns)
                 .doesNotContain("/user/reset-password-by-contact")
-                .contains("/payment/notify/wechat", "/payment/notify/alipay");
+                .contains("/payment/notify/wechat", "/payment/notify/alipay", "/actuator/health/**");
     }
 
     @SuppressWarnings("unchecked")

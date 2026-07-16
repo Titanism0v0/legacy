@@ -127,3 +127,12 @@ PR CI 的 `Backend tests` 使用一次性 MySQL 8.0 服务设置 `FLYWAY_IT_*`�
 - [ ] 磁盘可同时容纳当前版本、新 release、本地备份、回滚解压和 20% 余量。
 - [ ] 本次四件套本地/异地 manifest 都在激活前通过；回滚命令、release ID、联系人和观察窗口已复核。
 - [ ] 所有项都有命令摘要或受控截图证据；任一失败时预检结论为 `HOLD`，不批准 Environment。
+
+## 16. Readiness、日志与告警
+
+- [ ] 依赖正常时 `/api/actuator/health/readiness` 返回 UP，响应中无组件、连接信息、异常或密钥；未公开 env、beans、metrics 等 Actuator 端点。
+- [ ] 在非生产环境停止 MySQL，确认 readiness 和 backend 容器变为不健康；恢复后重新进入 healthy。Redis 只在 `PERFORMANCE_REDIS_ENABLED=true` 时参与。
+- [ ] 自动部署先检查 readiness，再检查 `/` 和商品业务接口；readiness 失败触发同一 release ID 整组回滚。
+- [ ] `backend/logs` 的应用与 GC 日志按策略轮转，Docker stdout/stderr 有 10 MB × 5 上限；Nginx access log 不包含查询串 Token。
+- [ ] 按 `deploy/observability.md` 在非生产环境验证 5xx、支付回调、WebSocket、磁盘和备份失败告警，并记录触发/恢复时间。
+- [ ] 发布后观察一个完整业务窗口并记录请求量、错误数、P95、WebSocket/支付成功率和磁盘增长；数据不足时明确标记基线未完成。
