@@ -145,3 +145,16 @@ test('release backup verifies its manifest from the backup directory', async () 
   assert.match(source, /\(cd "\$backup_root" && sha256sum -c manifest\.sha256\)/)
   assert.doesNotMatch(source, /^sha256sum -c "\$backup_root\/manifest\.sha256"$/m)
 })
+
+test('production deployment is serialized and protected by an environment', async () => {
+  const source = await readFile(
+    new URL('../../.github/workflows/auto-deploy.yml', import.meta.url),
+    'utf8'
+  )
+
+  assert.match(source, /group: auto-deploy-main\s+cancel-in-progress: false/)
+  assert.match(source, /build-release:[\s\S]*?runs-on: ubuntu-latest/)
+  assert.match(source, /deploy-production:[\s\S]*?needs: build-release/)
+  assert.match(source, /environment:\s+name: production/)
+  assert.match(source, /Deploy summary: commit=%s release=%s target=%s backup=%s/)
+})

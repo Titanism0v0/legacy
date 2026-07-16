@@ -68,6 +68,10 @@ printf '%s\n' "$ADMIN_HASH"
 
 页面静态资源通常可直接刷新生效；如果遇到缓存，建议浏览器强制刷新。
 
+生产部署使用 GitHub Environment `production`。仓库管理员必须在 Settings → Environments 中为该环境配置 Required reviewers，并将 `Pull Request CI` 的三个 Job 设置为 `main` 分支必过检查。发布工作流的构建 Job 在 GitHub 托管 Runner 上运行；只有构建产物完成后，受保护的部署 Job 才会进入审批和 self-hosted Runner 队列。
+
+同一时间只允许一个 `auto-deploy-main` 工作流修改部署目录，`cancel-in-progress=false` 保证新提交排队，不会中断正在进行的备份、文件切换或回滚。仓库管理员应在非生产 self-hosted Runner 上连续触发两次 `workflow_dispatch`，确认第二次处于 queued；再人为使健康检查失败，确认工作流整组回滚且最终状态为失败。
+
 ## 5) 重要路径约定（与你的代码强相关）
 - 后端 WebSocket 最终路径：`/api/ws/chat`
 - 前端所有 API：`/api/...`

@@ -7,14 +7,13 @@ on:
 
 concurrency:
   group: auto-deploy-main
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
-  build-and-deploy:
-    runs-on: [self-hosted, linux, overseas-prod]
-    env:
-      DEPLOY_DIR: /root/overseas-purchase/deploy
-      KEEP_BACKUPS: "5"
+  build-release:
+    name: Build release artifacts
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -48,13 +47,64 @@ jobs:
           mvn -q test
           mvn -q -DskipTests clean package
 
+      - name: Stage backend artifact
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          mkdir -p release-artifacts/backend
+          JAR_SRC="$(find target -maxdepth 1 -type f -name '*.jar' ! -name '*.original' -print -quit)"
+          test -n "$JAR_SRC"
+          cp "$JAR_SRC" release-artifacts/backend/app.jar
+
+      - name: Upload frontend release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-frontend-${{ github.sha }}
+          path: frontend/dist/
+          retention-days: 3
+          if-no-files-found: error
+
+      - name: Upload backend release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-backend-${{ github.sha }}
+          path: release-artifacts/backend/app.jar
+          retention-days: 3
+          if-no-files-found: error
+
+  deploy-production:
+    name: Deploy production
+    needs: build-release
+    runs-on: [self-hosted, linux, overseas-prod]
+    timeout-minutes: 30
+    environment:
+      name: production
+    env:
+      DEPLOY_DIR: /root/overseas-purchase/deploy
+      KEEP_BACKUPS: "5"
+    steps:
+      - name: Checkout deployment scripts
+        uses: actions/checkout@v4
+
+      - name: Download frontend release artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: release-frontend-${{ github.sha }}
+          path: release-artifacts/frontend-dist
+
+      - name: Download backend release artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: release-backend-${{ github.sha }}
+          path: release-artifacts/backend
+
       - name: Deploy release with four-part backup and rollback
         shell: bash
         run: |
           set -Eeuo pipefail
 
-          DIST_SRC="$GITHUB_WORKSPACE/frontend/dist"
-          JAR_SRC="$(ls "$GITHUB_WORKSPACE"/target/*.jar | grep -v '\.original$' | head -n 1)"
+          DIST_SRC="$GITHUB_WORKSPACE/release-artifacts/frontend-dist"
+          JAR_SRC="$GITHUB_WORKSPACE/release-artifacts/backend/app.jar"
           RELEASE_ID="${GITHUB_SHA:0:12}"
           RELEASE_ROOT="$DEPLOY_DIR/releases/$RELEASE_ID"
           BACKUP_ROOT="$DEPLOY_DIR/backups/$RELEASE_ID"
@@ -71,6 +121,9 @@ jobs:
           FRONTEND_DIR="$DEPLOY_DIR/frontend/dist"
           BACKEND_DIR="$DEPLOY_DIR/backend"
           CURRENT_JAR="$BACKEND_DIR/app.jar"
+
+          printf 'Deploy summary: commit=%s release=%s target=%s backup=%s\n' \
+            "$GITHUB_SHA" "$RELEASE_ID" "$RELEASE_ROOT" "$BACKUP_ROOT"
 
           mkdir -p "$FRONTEND_DIR" "$BACKEND_DIR" "$DEPLOY_DIR/releases" "$DEPLOY_DIR/backups"
 
@@ -158,3 +211,14 @@ jobs:
         run: |
           set -Eeuo pipefail
           docker ps --filter name=overseas-backend --format 'table {{.Names}}\t{{.Status}}\t{{.Image}}'
+
+      - name: Preserve non-sensitive failure diagnostics
+        if: failure()
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          echo "Deployment failed for commit=$GITHUB_SHA release=${GITHUB_SHA:0:12}"
+          docker ps -a --filter name=overseas-backend --filter name=overseas-nginx \
+            --format 'table {{.Names}}\t{{.Status}}\t{{.Image}}'
+          find "$DEPLOY_DIR/backups/${GITHUB_SHA:0:12}" -maxdepth 1 -type f \
+            -printf '%f %s bytes\n' 2>/dev/null || true

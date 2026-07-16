@@ -89,3 +89,11 @@ powershell -ExecutionPolicy Bypass -File .\scripts\compare_performance.ps1 -Befo
 - [x] 激活测试 release 后人为制造健康检查失败，确认同一 release ID 的回滚脚本被调用。（无效 JAR 导致健康检查超时）
 - [x] 回滚后比对 frontend dist、JAR、数据库行数和 uploads 样本哈希；不得只恢复 JAR。（三项文件哈希完全一致，行数恢复为 `6/4/1/3`）
 - [x] 根路径和 `GET /api/product/list?status=ON_SALE&page=1&size=1` 均恢复健康。（均为 HTTP 200）
+
+## 13. 生产部署审批与并发门禁
+
+- [ ] GitHub `production` Environment 已配置 Required reviewers；未审批时 self-hosted Runner 不执行复制、容器重启或数据库迁移。
+- [ ] `main` 分支保护将 `Backend tests`、`Frontend quality`、`Configuration validation` 设置为必过检查。
+- [ ] 在非生产 Runner 连续触发两个部署，确认第二个排队且第一个不会被取消。
+- [ ] 人为制造 readiness/业务健康检查失败，确认同一 release ID 的 dist、JAR、数据库和 uploads 整组回滚，工作流最终返回失败。
+- [ ] 失败诊断只包含 commit、release ID、容器状态、备份文件名和大小，不包含 `.env`、Token、数据库密码或第三方密钥。
