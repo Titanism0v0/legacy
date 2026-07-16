@@ -108,3 +108,10 @@ backups/<release-id>/manifest.sha256
 
 脚本只能在已配置 `.env`、MySQL 容器运行且 `DEPLOY_DIR` 为绝对路径的部署主机上执行。不要在本地或生产之外未经演练地手工传递 `--yes`。
 
+备份脚本使用 `umask 077`，并在完成后拒绝任何可被组用户或其他用户读取的目录/文件。生产 GitHub Environment 必须配置非敏感变量 `BACKUP_MIRROR_DIR`，指向 `DEPLOY_DIR` 之外、由运维挂载的独立存储；传输加密与存储端加密由该挂载负责，访问凭据只配置在 Runner/宿主机，不进入仓库或日志。脚本先复制到隐藏的临时目录，异地再次执行 manifest 校验后才原子改名；任一步失败都会删除本地不完整备份和异地临时副本。
+
+- 生产机固定保留最近 5 组。
+- 异地保留数由 Environment 变量 `MIRROR_KEEP_BACKUPS` 控制，必须不少于 5，建议结合存储端生命周期保留更长周期。
+- 每月至少在隔离 MySQL 与 uploads 目录执行一次恢复抽检，记录 release ID、操作者、耗时、四项哈希与结果，不记录 SQL、上传内容或密钥。
+- Linux/CI 可运行 `bash deploy/scripts/test-release-backup.sh`，验证权限、双份哈希、失败清理以及损坏 manifest 拒绝逻辑。
+

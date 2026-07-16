@@ -82,6 +82,8 @@ jobs:
     env:
       DEPLOY_DIR: /root/overseas-purchase/deploy
       KEEP_BACKUPS: "5"
+      BACKUP_MIRROR_DIR: ${{ vars.BACKUP_MIRROR_DIR }}
+      MIRROR_KEEP_BACKUPS: ${{ vars.MIRROR_KEEP_BACKUPS || '10' }}
     steps:
       - name: Checkout deployment scripts
         uses: actions/checkout@v4
@@ -145,6 +147,10 @@ jobs:
 
           ENV_FILE="$DEPLOY_DIR/.env"
           test -s "$ENV_FILE" || rollback_and_exit "missing deploy .env"
+          test -n "$BACKUP_MIRROR_DIR" || rollback_and_exit "BACKUP_MIRROR_DIR is not configured"
+          [[ "$MIRROR_KEEP_BACKUPS" =~ ^[0-9]+$ ]] \
+            && [ "$MIRROR_KEEP_BACKUPS" -ge "$KEEP_BACKUPS" ] \
+            || rollback_and_exit "mirror retention must be numeric and at least local retention"
           jwt_secret="$(sed -n 's/^JWT_SECRET=//p' "$ENV_FILE" | tail -n 1)"
           if [ "${#jwt_secret}" -lt 64 ] \
               || [[ "$jwt_secret" =~ ^[[:space:]]|[[:space:]]$ ]] \
@@ -154,7 +160,8 @@ jobs:
           fi
           unset jwt_secret
 
-          DEPLOY_DIR="$DEPLOY_DIR" bash "$GITHUB_WORKSPACE/deploy/scripts/create-release-backup.sh" "$RELEASE_ID" \
+          DEPLOY_DIR="$DEPLOY_DIR" BACKUP_MIRROR_DIR="$BACKUP_MIRROR_DIR" \
+            bash "$GITHUB_WORKSPACE/deploy/scripts/create-release-backup.sh" "$RELEASE_ID" \
             || rollback_and_exit "four-part backup failed"
           test -f "$BACKUP_ROOT/manifest.sha256" || rollback_and_exit "backup manifest missing"
           (cd "$BACKUP_ROOT" && sha256sum -c manifest.sha256) || rollback_and_exit "backup manifest verification failed"
@@ -203,6 +210,10 @@ jobs:
           for expired in "${expired_backups[@]}"; do
             expired_id="$(basename "$expired")"
             rm -rf -- "$expired" "$DEPLOY_DIR/releases/$expired_id"
+          done
+          mapfile -t expired_mirrors < <(ls -1dt "$BACKUP_MIRROR_DIR"/* 2>/dev/null | tail -n +$((MIRROR_KEEP_BACKUPS + 1)) || true)
+          for expired in "${expired_mirrors[@]}"; do
+            rm -rf -- "$expired"
           done
           echo "Deployment succeeded. release=$RELEASE_ID"
 

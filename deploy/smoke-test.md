@@ -98,6 +98,15 @@ powershell -ExecutionPolicy Bypass -File .\scripts\compare_performance.ps1 -Befo
 - [ ] 人为制造 readiness/业务健康检查失败，确认同一 release ID 的 dist、JAR、数据库和 uploads 整组回滚，工作流最终返回失败。
 - [ ] 失败诊断只包含 commit、release ID、容器状态、备份文件名和大小，不包含 `.env`、Token、数据库密码或第三方密钥。
 
+## 13.1 四件套备份与异地恢复门禁
+
+- [ ] `BACKUP_MIRROR_DIR` 位于 `DEPLOY_DIR` 之外，挂载层已启用受控加密传输或存储端加密；仓库、Action 日志和预检记录不包含访问凭据。
+- [ ] 执行 `bash deploy/scripts/test-release-backup.sh` 成功；实际新备份目录权限不高于 `700`，全部文件权限不高于 `600`。
+- [ ] 生产机和异地同一 release ID 均执行 `sha256sum -c manifest.sha256` 成功，四件套哈希逐项一致。
+- [ ] 生产机保留最近 5 组；异地保留数不少于 5，且存储端生命周期已由运维确认。
+- [ ] 在隔离 MySQL 和隔离 uploads 目录完成月度恢复抽检，记录耗时、哈希、操作者和结论，不覆盖生产数据、不记录敏感内容。
+- [ ] 删除生产机的一组演练备份后，能从异地副本复制回隔离目录并恢复；manifest 缺失或损坏时回滚脚本必须拒绝执行。
+
 ## 14. HTTPS、CORS 与安全响应头
 
 - [ ] `nginx -t` 对实际 HTTPS 配置返回成功；证书和私钥通过只读目录挂载，仓库和日志中没有密钥内容。

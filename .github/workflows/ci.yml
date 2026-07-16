@@ -94,6 +94,9 @@ jobs:
       - name: Validate Docker Compose
         run: docker compose -f deploy/docker-compose.yml --env-file deploy/.env.example config --quiet
 
+      - name: Test release backup safety
+        run: bash deploy/scripts/test-release-backup.sh
+
       - name: Parse workflow YAML
         run: ruby -e "require 'yaml'; Dir['.github/workflows/*.{yml,yaml}'].each { |file| YAML.load_file(file); puts \"validated #{file}\" }"
 

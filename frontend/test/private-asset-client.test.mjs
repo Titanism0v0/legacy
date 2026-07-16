@@ -146,6 +146,20 @@ test('release backup verifies its manifest from the backup directory', async () 
   assert.doesNotMatch(source, /^sha256sum -c "\$backup_root\/manifest\.sha256"$/m)
 })
 
+test('release backup enforces private permissions and verifies an optional mirror copy', async () => {
+  const source = await readFile(
+    new URL('../../deploy/scripts/create-release-backup.sh', import.meta.url),
+    'utf8'
+  )
+
+  assert.match(source, /^umask 077$/m)
+  assert.match(source, /assert_private_permissions/)
+  assert.match(source, /BACKUP_MIRROR_DIR/)
+  assert.match(source, /mirror_staging/)
+  assert.match(source, /sha256sum -c manifest\.sha256/)
+  assert.match(source, /trap cleanup_on_failure ERR INT TERM/)
+})
+
 test('production deployment is serialized and protected by an environment', async () => {
   const source = await readFile(
     new URL('../../.github/workflows/auto-deploy.yml', import.meta.url),
