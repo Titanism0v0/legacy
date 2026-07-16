@@ -114,3 +114,13 @@ powershell -ExecutionPolicy Bypass -File .\scripts\compare_performance.ps1 -Befo
 - [ ] HTTPS 响应包含 HSTS、CSP、`X-Content-Type-Options`、`Referrer-Policy` 和 frame 限制。
 - [ ] 配置在 `CORS_ALLOWED_ORIGINS` 中的 HTTPS Origin 预检成功，并返回准确 Origin 与 credentials；随机 Origin 返回 403 且没有通配允许头。
 - [ ] `/api/product/list`、授权私有文件 Blob 和 `/api/ws/chat` 路径未改变；浏览器无 mixed-content、CORS 或 WebSocket Upgrade 错误。
+
+## 15. 目标环境发布前预检
+
+- [ ] 复制 `docs/releases/production-preflight-template.md`，以真实短 SHA 命名；发布负责人、独立复核人和观察窗口已填写。
+- [ ] 目标 MySQL 8.0.x、`utf8mb4` 和 `flyway_schema_history` 只读检查通过，无失败或伪造记录。
+- [ ] 仅检查 `.env` 必填项存在性与 `JWT_SECRET` 字节数，未把任何变量值复制到终端记录、文档或 CI 日志。
+- [ ] `DB_URL`、uploads、支付域名/回调、CORS Origin 均由目标环境负责人确认；HTTP/IP 兼容模式的公网风险已明确。
+- [ ] 磁盘可同时容纳当前版本、新 release、本地备份、回滚解压和 20% 余量。
+- [ ] 本次四件套本地/异地 manifest 都在激活前通过；回滚命令、release ID、联系人和观察窗口已复核。
+- [ ] 所有项都有命令摘要或受控截图证据；任一失败时预检结论为 `HOLD`，不批准 Environment。
