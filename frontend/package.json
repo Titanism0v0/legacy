@@ -4,9 +4,10 @@
   "description": "海外代购系统前端",
   "scripts": {
     "serve": "vue-cli-service serve",
-    "build": "vue-cli-service build",
+    "build": "vue-cli-service build && npm run check:bundle",
+    "check:bundle": "node scripts/check-bundle-budget.mjs",
     "lint": "vue-cli-service lint",
-    "test:unit": "node --test test/private-asset-client.test.mjs",
+    "test:unit": "node --test test/*.test.mjs",
     "test:e2e": "playwright test"
   },
   "dependencies": {
@@ -20,10 +21,14 @@
     "vuex": "^3.6.2"
   },
   "devDependencies": {
+    "@babel/core": "7.24.9",
     "@babel/eslint-parser": "^7.28.5",
+    "@babel/preset-env": "7.24.8",
     "@playwright/test": "^1.61.1",
+    "@vue/cli-plugin-babel": "5.0.9",
     "@vue/cli-plugin-eslint": "^5.0.9",
     "@vue/cli-service": "^5.0.8",
+    "babel-plugin-component": "1.1.1",
     "eslint": "^8.57.1",
     "eslint-plugin-vue": "^9.33.0",
     "sass": "^1.97.3",
