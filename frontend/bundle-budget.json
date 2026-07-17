@@ -1,0 +1,14 @@
+{
+  "maxInitialJsGzipKiB": 300,
+  "maxInitialJsTotalGzipKiB": 300,
+  "maxAsyncJsGzipKiB": 200,
+  "allowedGrowthPercent": 10,
+  "baselineInitialJsTotalGzipKiB": 167.57,
+  "baselineChunksGzipKiB": {
+    "js/app.": 8.28,
+    "js/element-ui.": 84.99,
+    "js/vendors.": 74.3,
+    "js/echarts.": 190.63,
+    "js/chartjs.": 57.04
+  }
+}

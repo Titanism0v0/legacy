@@ -28,26 +28,17 @@ export function connect() {
 
   socket = new WebSocket(url)
 
-  socket.onopen = () => {
-    console.log('Chat WebSocket connected')
-  }
-
   socket.onmessage = (event) => {
     try {
       const data = JSON.parse(event.data)
       messageHandlers.forEach(fn => fn(data))
-    } catch (e) {
-      console.error('Invalid chat message', e)
+    } catch {
+      // Ignore malformed frames; no payload is copied into public browser logs.
     }
   }
 
   socket.onclose = () => {
-    console.log('Chat WebSocket disconnected')
     socket = null
-  }
-
-  socket.onerror = (e) => {
-    console.error('Chat WebSocket error', e)
   }
 }
 
@@ -60,7 +51,6 @@ export function disconnect() {
 
 export function sendChat(toUserId, content) {
   if (!socket || socket.readyState !== WebSocket.OPEN) {
-    console.warn('Chat WebSocket not connected')
     return
   }
   const payload = {

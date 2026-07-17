@@ -68,6 +68,9 @@ public class Order {
     private LocalDateTime createTime;
     private LocalDateTime updateTime;
 
+    private Integer buyerHidden;
+    private Integer sellerHidden;
+
     @TableLogic
     private Integer deleted;
 }

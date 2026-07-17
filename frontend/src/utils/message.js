@@ -1,7 +1,5 @@
-import ElementUI from 'element-ui'
-
-// 获取原始的 Message 组件，避免循环引用
-const ElMessage = ElementUI.Message
+import ElMessage from 'element-ui/lib/message'
+import 'element-ui/lib/theme-chalk/message.css'
 
 // 封装 Message 组件，设置默认配置
 const Message = function(options) {

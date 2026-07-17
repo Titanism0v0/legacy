@@ -71,8 +71,10 @@ public class UploadController {
     public Result<Map<String, Object>> uploadKycFile(@RequestParam("file") MultipartFile file,
                                                       @RequestParam(defaultValue = "KYC_IDENTITY") String assetType,
                                                       HttpServletRequest request) {
-        if (!PrivateUploadService.KYC_IDENTITY.equals(assetType)
-                && !PrivateUploadService.KYC_PAYMENT_QR.equals(assetType)) {
+        if (PrivateUploadService.KYC_PAYMENT_QR.equals(assetType)) {
+            return Result.error(410, "该私有文件类型已停止接收");
+        }
+        if (!PrivateUploadService.KYC_IDENTITY.equals(assetType)) {
             return Result.error("Invalid KYC asset type");
         }
         return uploadPrivateFile(file, assetType, request);
@@ -81,7 +83,7 @@ public class UploadController {
     @PostMapping("/payment-proof")
     public Result<Map<String, Object>> uploadPaymentProof(@RequestParam("file") MultipartFile file,
                                                            HttpServletRequest request) {
-        return uploadPrivateFile(file, PrivateUploadService.PAYMENT_PROOF, request);
+        return Result.error(410, "该私有文件类型已停止接收");
     }
 
     @PostMapping("/community")

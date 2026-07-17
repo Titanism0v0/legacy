@@ -1,8 +1,6 @@
 package com.overseas.purchase.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.zxing.BarcodeFormat;
 import com.google.zxing.EncodeHintType;
 import com.google.zxing.MultiFormatWriter;
@@ -10,10 +8,8 @@ import com.google.zxing.client.j2se.MatrixToImageWriter;
 import com.google.zxing.common.BitMatrix;
 import com.overseas.purchase.entity.Order;
 import com.overseas.purchase.entity.PaymentTxn;
-import com.overseas.purchase.entity.User;
 import com.overseas.purchase.mapper.OrderMapper;
 import com.overseas.purchase.mapper.PaymentTxnMapper;
-import com.overseas.purchase.mapper.UserMapper;
 import com.overseas.purchase.service.payment.PaymentProvider;
 import com.overseas.purchase.service.payment.PaymentProviderFactory;
 import lombok.RequiredArgsConstructor;
@@ -46,11 +42,8 @@ public class PaymentService {
 
     private final OrderMapper orderMapper;
     private final PaymentTxnMapper paymentTxnMapper;
-    private final UserMapper userMapper;
     private final OrderService orderService;
     private final PaymentProviderFactory paymentProviderFactory;
-    private final ObjectMapper objectMapper;
-    private final PrivateUploadService privateUploadService;
 
     @Transactional
     public Map<String, Object> prepay(Long orderId, Long userId, String role) {
@@ -67,16 +60,17 @@ public class PaymentService {
             throw new RuntimeException("Invalid order status for payment");
         }
 
+        PaymentTxn historicalTxn = resolveDisplayTxn(orderId);
+        if (historicalTxn != null && CHANNEL_LEGACY_QR.equalsIgnoreCase(historicalTxn.getChannel())) {
+            throw new IllegalStateException("Historical payment is read-only");
+        }
+
         PaymentProvider provider = paymentProviderFactory.currentProvider();
         PaymentTxn txn = findReusableTxn(orderId, provider.channel());
         if (txn == null) {
-            if (requiresPaymentProof(provider.channel())) {
-                txn = buildLegacyTxn(order);
-            } else {
-                String outTradeNo = buildOutTradeNo(order.getOrderNo());
-                PaymentProvider.PrepayResult prepayResult = provider.prepay(order, outTradeNo);
-                txn = buildTxn(order, provider.channel(), outTradeNo, prepayResult);
-            }
+            String outTradeNo = buildOutTradeNo(order.getOrderNo());
+            PaymentProvider.PrepayResult prepayResult = provider.prepay(order, outTradeNo);
+            txn = buildTxn(order, provider.channel(), outTradeNo, prepayResult);
             paymentTxnMapper.insert(txn);
         }
 
@@ -101,64 +95,22 @@ public class PaymentService {
         result.put("paymentStatus", order.getPaymentStatus());
         result.put("verifiedTime", order.getPaymentVerifiedTime());
         result.put("paid", "PAID".equalsIgnoreCase(order.getPaymentStatus()));
+        boolean historical = txn != null && CHANNEL_LEGACY_QR.equalsIgnoreCase(txn.getChannel());
+        result.put("historical", historical);
+        result.put("privateEvidenceAvailable", false);
         if (txn != null) {
             result.put("txnStatus", txn.getStatus());
             result.put("channel", txn.getChannel());
             result.put("expireTime", txn.getExpireTime());
             result.put("outTradeNo", txn.getOutTradeNo());
             result.put("gatewayTradeNo", txn.getGatewayTradeNo());
-            result.put("requiresPaymentProof", requiresPaymentProof(txn.getChannel()));
+            result.put("paymentTip", historical
+                    ? "历史人工支付记录，相关私有凭证已按数据治理策略清理"
+                    : resolvePaymentTip(txn.getChannel()));
         } else {
             result.put("txnStatus", "UNPAID");
-            result.put("requiresPaymentProof", false);
         }
         return result;
-    }
-
-    @Transactional
-    public void confirmPayment(Long orderId, Long paymentProofAssetId, Long userId, String role) {
-        Order order = getOrder(orderId);
-        if (!hasOrderAccess(order, userId, role)) {
-            throw new RuntimeException("No permission");
-        }
-        if (!"PENDING_PAYMENT".equals(order.getStatus()) && !"PAYMENT_PROCESSING".equals(order.getStatus())) {
-            throw new RuntimeException("Invalid order status for payment confirmation");
-        }
-
-        PaymentTxn txn = latestTxnByOrderId(orderId);
-        String channel = txn == null ? paymentProviderFactory.currentProvider().channel() : txn.getChannel();
-        if (!requiresPaymentProof(channel)) {
-            throw new RuntimeException("Current payment channel does not require manual payment proof");
-        }
-        if (paymentProofAssetId == null) {
-            throw new RuntimeException("Payment proof is required");
-        }
-        privateUploadService.bindPaymentProof(paymentProofAssetId, userId, orderId);
-
-        if (txn == null) {
-            User seller = userMapper.selectById(order.getSellerId());
-            Long paymentQrAssetId = seller == null ? null : readKycAssetId(seller.getKycFiles(), "paymentQrAssetId");
-            txn = new PaymentTxn();
-            txn.setOrderId(order.getId());
-            txn.setChannel(CHANNEL_LEGACY_QR);
-            txn.setOutTradeNo(buildOutTradeNo(order.getOrderNo()));
-            txn.setAmount(order.getTotalPrice());
-            txn.setCurrency(resolveCurrency(order));
-            txn.setStatus("SUBMITTED");
-            txn.setQrCodeUrl(toAssetReference(paymentQrAssetId));
-            txn.setCreateTime(LocalDateTime.now());
-            txn.setUpdateTime(LocalDateTime.now());
-            txn.setDeleted(0);
-            paymentTxnMapper.insert(txn);
-        } else {
-            txn.setStatus("SUBMITTED");
-            txn.setNotifyRaw("paymentProofAssetId=" + paymentProofAssetId);
-            txn.setNotifyTime(LocalDateTime.now());
-            txn.setUpdateTime(LocalDateTime.now());
-            paymentTxnMapper.updateById(txn);
-        }
-
-        orderService.markPaymentSubmitted(orderId, CHANNEL_LEGACY_QR, String.valueOf(paymentProofAssetId));
     }
 
     @Transactional
@@ -171,8 +123,11 @@ public class PaymentService {
             throw new RuntimeException("Order has not been approved as paid");
         }
         PaymentTxn txn = latestTxnByOrderId(orderId);
-        if (txn == null || requiresPaymentProof(txn.getChannel())) {
-            return markManualRefund(orderId, order, txn, reason);
+        if (txn == null) {
+            throw new IllegalStateException("Payment transaction not found");
+        }
+        if (CHANNEL_LEGACY_QR.equalsIgnoreCase(txn.getChannel())) {
+            throw new IllegalStateException("Historical payment requires administrator review");
         }
 
         PaymentProvider provider = paymentProviderFactory.providerFor(txn.getChannel());
@@ -211,9 +166,9 @@ public class PaymentService {
         PaymentProvider provider = paymentProviderFactory.providerFor("WECHAT_NATIVE");
         PaymentProvider.NotifyResult notifyResult = provider.parseNotify(body, headers, null);
         if (!notifyResult.isValid()) {
-            return failNotifyResponse(notifyResult.getMessage());
+            return failNotifyResponse("支付通知验证失败");
         }
-        return processNotifyResult(CHANNEL_LEGACY_QR.equals(provider.channel()) ? null : provider.channel(), notifyResult)
+        return processNotifyResult(provider.channel(), notifyResult)
                 ? successWechatNotifyResponse()
                 : failNotifyResponse("Notify process failed");
     }
@@ -239,18 +194,9 @@ public class PaymentService {
         result.put("txnStatus", txn.getStatus());
         result.put("expireTime", txn.getExpireTime());
         result.put("outTradeNo", txn.getOutTradeNo());
-        result.put("requiresPaymentProof", requiresPaymentProof(channel));
         result.put("paymentTip", resolvePaymentTip(channel));
-
-        if (requiresPaymentProof(channel)) {
-            User seller = userMapper.selectById(order.getSellerId());
-            Long paymentQrAssetId = assetIdFromReference(txn.getQrCodeUrl());
-            result.put("receiverName", resolveSellerName(seller));
-            result.put("sellerPaymentQrAssetId", paymentQrAssetId);
-        } else {
-            result.put("qrCodeUrl", txn.getQrCodeUrl());
-            result.put("qrCodeImage", renderQrCodeImage(txn.getQrCodeUrl()));
-        }
+        result.put("qrCodeUrl", txn.getQrCodeUrl());
+        result.put("qrCodeImage", renderQrCodeImage(txn.getQrCodeUrl()));
         return result;
     }
 
@@ -264,29 +210,6 @@ public class PaymentService {
         txn.setStatus(defaultTxnStatus(channel));
         txn.setQrCodeUrl(prepayResult.getQrCodeUrl());
         txn.setExpireTime(prepayResult.getExpireTime());
-        txn.setCreateTime(LocalDateTime.now());
-        txn.setUpdateTime(LocalDateTime.now());
-        txn.setDeleted(0);
-        return txn;
-    }
-
-    private PaymentTxn buildLegacyTxn(Order order) {
-        User seller = userMapper.selectById(order.getSellerId());
-        if (seller == null || seller.getDeleted() == 1) {
-            throw new RuntimeException("Seller does not exist");
-        }
-        Long paymentQrAssetId = readKycAssetId(seller.getKycFiles(), "paymentQrAssetId");
-        privateUploadService.requireBoundSellerPaymentQr(paymentQrAssetId, seller.getId());
-
-        PaymentTxn txn = new PaymentTxn();
-        txn.setOrderId(order.getId());
-        txn.setChannel(CHANNEL_LEGACY_QR);
-        txn.setOutTradeNo(buildOutTradeNo(order.getOrderNo()));
-        txn.setAmount(order.getTotalPrice());
-        txn.setCurrency(resolveCurrency(order));
-        txn.setStatus("AWAIT_BUYER_TRANSFER");
-        txn.setQrCodeUrl(toAssetReference(paymentQrAssetId));
-        txn.setExpireTime(LocalDateTime.now().plusMinutes(30));
         txn.setCreateTime(LocalDateTime.now());
         txn.setUpdateTime(LocalDateTime.now());
         txn.setDeleted(0);
@@ -402,7 +325,7 @@ public class PaymentService {
     }
 
     private boolean supportsGatewaySync(String channel) {
-        return StringUtils.hasText(channel) && !CHANNEL_LEGACY_QR.equalsIgnoreCase(channel);
+        return CHANNEL_ALIPAY.equalsIgnoreCase(channel) || "WECHAT_NATIVE".equalsIgnoreCase(channel);
     }
 
     private String defaultTxnStatus(String channel) {
@@ -412,7 +335,7 @@ public class PaymentService {
         if ("WECHAT_NATIVE".equalsIgnoreCase(channel)) {
             return "NOTPAY";
         }
-        return "AWAIT_BUYER_TRANSFER";
+        return "UNKNOWN";
     }
 
     private String normalizeTxnStatus(String status, String channel) {
@@ -453,8 +376,6 @@ public class PaymentService {
         return "WAIT_BUYER_PAY".equals(normalized)
                 || "NOTPAY".equals(normalized)
                 || "USERPAYING".equals(normalized)
-                || "AWAIT_BUYER_TRANSFER".equals(normalized)
-                || "SUBMITTED".equals(normalized)
                 || "PROCESSING".equals(normalized);
     }
 
@@ -470,18 +391,14 @@ public class PaymentService {
         return "SUCCESS".equals(normalized) || "REFUND_SUCCESS".equals(normalized);
     }
 
-    private boolean requiresPaymentProof(String channel) {
-        return CHANNEL_LEGACY_QR.equalsIgnoreCase(channel);
-    }
-
     private String resolvePaymentTip(String channel) {
         if (CHANNEL_ALIPAY.equalsIgnoreCase(channel)) {
-            return "Open the Alipay sandbox app and scan the QR code to complete payment.";
+            return "请使用支付宝沙箱客户端扫描二维码完成支付";
         }
         if ("WECHAT_NATIVE".equalsIgnoreCase(channel)) {
-            return "Open WeChat and scan the QR code to complete payment.";
+            return "请使用微信扫描二维码完成支付";
         }
-        return "Scan the seller QR code, complete transfer, then upload payment proof.";
+        return "支付方式暂不可用，请稍后重试";
     }
 
     private String renderQrCodeImage(String qrContent) {
@@ -582,13 +499,7 @@ public class PaymentService {
     }
 
     private boolean hasOrderAccess(Order order, Long userId, String role) {
-        if ("ADMIN".equals(role)) {
-            return true;
-        }
-        if (userId == null) {
-            return false;
-        }
-        return userId.equals(order.getBuyerId());
+        return orderService.canActorSee(order, userId, role);
     }
 
     private String buildOutTradeNo(String orderNo) {
@@ -611,69 +522,6 @@ public class PaymentService {
         return StringUtils.hasText(txn.getCurrency()) ? txn.getCurrency() : resolveCurrency(order);
     }
 
-    private String resolveSellerName(User seller) {
-        if (seller == null) {
-            return "Seller";
-        }
-        if (StringUtils.hasText(seller.getNickname())) {
-            return seller.getNickname();
-        }
-        if (StringUtils.hasText(seller.getUsername())) {
-            return seller.getUsername();
-        }
-        return "Seller";
-    }
-
-    private Long readKycAssetId(String kycFiles, String fieldName) {
-        if (!StringUtils.hasText(kycFiles)) {
-            return null;
-        }
-        try {
-            JsonNode node = objectMapper.readTree(kycFiles);
-            JsonNode field = node.get(fieldName);
-            if (field == null || field.isNull()) {
-                return null;
-            }
-            return field.canConvertToLong() ? field.asLong() : null;
-        } catch (Exception e) {
-            return null;
-        }
-    }
-
-    private String toAssetReference(Long assetId) {
-        if (assetId == null) {
-            throw new RuntimeException("Seller payment QR code is not configured");
-        }
-        return "asset:" + assetId;
-    }
-
-    private Long assetIdFromReference(String value) {
-        if (!StringUtils.hasText(value) || !value.startsWith("asset:")) {
-            return null;
-        }
-        try {
-            return Long.valueOf(value.substring("asset:".length()));
-        } catch (NumberFormatException e) {
-            return null;
-        }
-    }
-
-    private Map<String, Object> markManualRefund(Long orderId, Order order, PaymentTxn txn, String reason) {
-        if (txn != null) {
-            txn.setRefundStatus("MANUAL_REVIEW");
-            txn.setUpdateTime(LocalDateTime.now());
-            paymentTxnMapper.updateById(txn);
-        }
-        orderService.updateRefundSnapshot(orderId, "REFUND_PROCESSING", order.getTotalPrice());
-
-        Map<String, Object> result = new HashMap<>();
-        result.put("orderId", orderId);
-        result.put("refundStatus", "MANUAL_REVIEW");
-        result.put("reason", StringUtils.hasText(reason) ? reason : "manual refund review");
-        result.put("channel", txn == null ? CHANNEL_LEGACY_QR : txn.getChannel());
-        return result;
-    }
-
     private Map<String, String> successWechatNotifyResponse() {
         Map<String, String> map = new HashMap<>();
         map.put("code", WECHAT_NOTIFY_SUCCESS);
@@ -684,7 +532,7 @@ public class PaymentService {
     private Map<String, String> failNotifyResponse(String message) {
         Map<String, String> map = new HashMap<>();
         map.put("code", "FAIL");
-        map.put("message", message == null ? "Failed" : message);
+        map.put("message", message == null ? "支付通知处理失败" : message);
         return map;
     }
 }

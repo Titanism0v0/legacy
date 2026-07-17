@@ -24,7 +24,7 @@ public class SellerDashboardController {
         Long userId = (Long) request.getAttribute("userId");
         String role = (String) request.getAttribute("role");
         if (!"SELLER".equals(role) || userId == null) {
-            return Result.error(403, "Forbidden");
+            return Result.error(403, "无权限");
         }
         return Result.success(sellerDashboardService.getOverview(userId, days));
     }

@@ -68,25 +68,15 @@ public class OrderController {
     }
 
     @PostMapping("/confirm-payment/{id}")
-    public Result<Void> confirmPayment(@PathVariable Long id,
-                                       @RequestBody(required = false) Map<String, Object> params,
-                                       HttpServletRequest request) {
-        try {
-            Long paymentProofAssetId = readLong(params == null ? null : params.get("paymentProofAssetId"));
-            Long userId = (Long) request.getAttribute("userId");
-            String role = (String) request.getAttribute("role");
-            paymentService.confirmPayment(id, paymentProofAssetId, userId, role);
-            return Result.success();
-        } catch (Exception e) {
-            return com.overseas.purchase.common.PublicErrorResponse.from("请求处理失败，请稍后重试", e);
-        }
+    public Result<Void> confirmPayment(@PathVariable Long id) {
+        return Result.error(410, "人工付款凭证已停止使用");
     }
 
     @PostMapping("/audit")
     public Result<Void> auditOrder(@RequestBody Map<String, Object> params, HttpServletRequest request) {
         String role = (String) request.getAttribute("role");
         if (!"ADMIN".equals(role)) {
-            return Result.error(403, "Forbidden");
+            return Result.error(403, "无权限");
         }
         try {
             Long orderId = Long.valueOf(params.get("orderId").toString());
@@ -245,11 +235,11 @@ public class OrderController {
 
         List<OrderDTO> orders;
         if ("ADMIN".equals(role)) {
-            orders = orderService.getOrderList(null, null, status);
+            orders = orderService.getOrderList(null, null, status, role);
         } else if ("SELLER".equals(role)) {
-            orders = orderService.getOrderList(null, userId, status);
+            orders = orderService.getOrderList(null, userId, status, role);
         } else {
-            orders = orderService.getOrderList(userId, null, status);
+            orders = orderService.getOrderList(userId, null, status, role);
         }
         return Result.success(orders);
     }
@@ -278,44 +268,20 @@ public class OrderController {
         if (userId == null) {
             return false;
         }
-        return userId.equals(order.getBuyerId()) || userId.equals(order.getSellerId());
-    }
-
-    private Long readLong(Object value) {
-        if (value == null) {
-            return null;
-        }
-        try {
-            return Long.valueOf(String.valueOf(value));
-        } catch (NumberFormatException e) {
-            return null;
-        }
+        return orderService.canActorSee(order, userId, role);
     }
 
     @DeleteMapping("/batch")
     public Result<Void> deleteOrders(@RequestBody List<Long> ids, HttpServletRequest request) {
-        String role = (String) request.getAttribute("role");
-        if (!"ADMIN".equals(role)) {
-            return Result.error(403, "Forbidden");
-        }
-        try {
-            for (Long id : ids) {
-                orderService.deleteOrder(id);
-            }
-            return Result.success();
-        } catch (Exception e) {
-            return com.overseas.purchase.common.PublicErrorResponse.from("请求处理失败，请稍后重试", e);
-        }
+        return Result.error(403, "Financial order batch deletion is disabled");
     }
 
     @DeleteMapping("/{id}")
     public Result<Void> deleteOrder(@PathVariable Long id, HttpServletRequest request) {
-        String role = (String) request.getAttribute("role");
-        if (!"ADMIN".equals(role)) {
-            return Result.error(403, "Forbidden");
-        }
         try {
-            orderService.deleteOrder(id);
+            Long userId = (Long) request.getAttribute("userId");
+            String role = (String) request.getAttribute("role");
+            orderService.hideOrderForActor(id, userId, role);
             return Result.success();
         } catch (Exception e) {
             return com.overseas.purchase.common.PublicErrorResponse.from("请求处理失败，请稍后重试", e);

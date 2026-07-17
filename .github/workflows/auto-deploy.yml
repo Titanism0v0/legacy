@@ -7,14 +7,13 @@ on:
 
 concurrency:
   group: auto-deploy-main
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
-  build-and-deploy:
-    runs-on: [self-hosted, linux, overseas-prod]
-    env:
-      DEPLOY_DIR: /root/overseas-purchase/deploy
-      KEEP_BACKUPS: "5"
+  build-release:
+    name: Build release artifacts
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -48,13 +47,66 @@ jobs:
           mvn -q test
           mvn -q -DskipTests clean package
 
+      - name: Stage backend artifact
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          mkdir -p release-artifacts/backend
+          JAR_SRC="$(find target -maxdepth 1 -type f -name '*.jar' ! -name '*.original' -print -quit)"
+          test -n "$JAR_SRC"
+          cp "$JAR_SRC" release-artifacts/backend/app.jar
+
+      - name: Upload frontend release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-frontend-${{ github.sha }}
+          path: frontend/dist/
+          retention-days: 3
+          if-no-files-found: error
+
+      - name: Upload backend release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-backend-${{ github.sha }}
+          path: release-artifacts/backend/app.jar
+          retention-days: 3
+          if-no-files-found: error
+
+  deploy-production:
+    name: Deploy production
+    needs: build-release
+    runs-on: [self-hosted, linux, overseas-prod]
+    timeout-minutes: 30
+    environment:
+      name: production
+    env:
+      DEPLOY_DIR: /root/overseas-purchase/deploy
+      KEEP_BACKUPS: "5"
+      BACKUP_MIRROR_DIR: ${{ vars.BACKUP_MIRROR_DIR }}
+      MIRROR_KEEP_BACKUPS: ${{ vars.MIRROR_KEEP_BACKUPS || '10' }}
+    steps:
+      - name: Checkout deployment scripts
+        uses: actions/checkout@v4
+
+      - name: Download frontend release artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: release-frontend-${{ github.sha }}
+          path: release-artifacts/frontend-dist
+
+      - name: Download backend release artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: release-backend-${{ github.sha }}
+          path: release-artifacts/backend
+
       - name: Deploy release with four-part backup and rollback
         shell: bash
         run: |
           set -Eeuo pipefail
 
-          DIST_SRC="$GITHUB_WORKSPACE/frontend/dist"
-          JAR_SRC="$(ls "$GITHUB_WORKSPACE"/target/*.jar | grep -v '\.original$' | head -n 1)"
+          DIST_SRC="$GITHUB_WORKSPACE/release-artifacts/frontend-dist"
+          JAR_SRC="$GITHUB_WORKSPACE/release-artifacts/backend/app.jar"
           RELEASE_ID="${GITHUB_SHA:0:12}"
           RELEASE_ROOT="$DEPLOY_DIR/releases/$RELEASE_ID"
           BACKUP_ROOT="$DEPLOY_DIR/backups/$RELEASE_ID"
@@ -71,6 +123,9 @@ jobs:
           FRONTEND_DIR="$DEPLOY_DIR/frontend/dist"
           BACKEND_DIR="$DEPLOY_DIR/backend"
           CURRENT_JAR="$BACKEND_DIR/app.jar"
+
+          printf 'Deploy summary: commit=%s release=%s target=%s backup=%s\n' \
+            "$GITHUB_SHA" "$RELEASE_ID" "$RELEASE_ROOT" "$BACKUP_ROOT"
 
           mkdir -p "$FRONTEND_DIR" "$BACKEND_DIR" "$DEPLOY_DIR/releases" "$DEPLOY_DIR/backups"
 
@@ -92,6 +147,10 @@ jobs:
 
           ENV_FILE="$DEPLOY_DIR/.env"
           test -s "$ENV_FILE" || rollback_and_exit "missing deploy .env"
+          test -n "$BACKUP_MIRROR_DIR" || rollback_and_exit "BACKUP_MIRROR_DIR is not configured"
+          [[ "$MIRROR_KEEP_BACKUPS" =~ ^[0-9]+$ ]] \
+            && [ "$MIRROR_KEEP_BACKUPS" -ge "$KEEP_BACKUPS" ] \
+            || rollback_and_exit "mirror retention must be numeric and at least local retention"
           jwt_secret="$(sed -n 's/^JWT_SECRET=//p' "$ENV_FILE" | tail -n 1)"
           if [ "${#jwt_secret}" -lt 64 ] \
               || [[ "$jwt_secret" =~ ^[[:space:]]|[[:space:]]$ ]] \
@@ -101,7 +160,8 @@ jobs:
           fi
           unset jwt_secret
 
-          DEPLOY_DIR="$DEPLOY_DIR" bash "$GITHUB_WORKSPACE/deploy/scripts/create-release-backup.sh" "$RELEASE_ID" \
+          DEPLOY_DIR="$DEPLOY_DIR" BACKUP_MIRROR_DIR="$BACKUP_MIRROR_DIR" \
+            bash "$GITHUB_WORKSPACE/deploy/scripts/create-release-backup.sh" "$RELEASE_ID" \
             || rollback_and_exit "four-part backup failed"
           test -f "$BACKUP_ROOT/manifest.sha256" || rollback_and_exit "backup manifest missing"
           (cd "$BACKUP_ROOT" && sha256sum -c manifest.sha256) || rollback_and_exit "backup manifest verification failed"
@@ -142,6 +202,8 @@ jobs:
             return 1
           }
 
+          check_url "http://127.0.0.1/api/actuator/health/readiness" "\"status\":\"UP\"" 40 2 \
+            || rollback_and_exit "backend readiness check failed"
           check_url "http://127.0.0.1/" "" 40 2 || rollback_and_exit "root health check failed"
           check_url "http://127.0.0.1/api/product/list?status=ON_SALE&page=1&size=1" "\"code\":200" 40 2 || rollback_and_exit "api health check failed"
 
@@ -151,6 +213,10 @@ jobs:
             expired_id="$(basename "$expired")"
             rm -rf -- "$expired" "$DEPLOY_DIR/releases/$expired_id"
           done
+          mapfile -t expired_mirrors < <(ls -1dt "$BACKUP_MIRROR_DIR"/* 2>/dev/null | tail -n +$((MIRROR_KEEP_BACKUPS + 1)) || true)
+          for expired in "${expired_mirrors[@]}"; do
+            rm -rf -- "$expired"
+          done
           echo "Deployment succeeded. release=$RELEASE_ID"
 
       - name: Post-deploy status
@@ -158,3 +224,14 @@ jobs:
         run: |
           set -Eeuo pipefail
           docker ps --filter name=overseas-backend --format 'table {{.Names}}\t{{.Status}}\t{{.Image}}'
+
+      - name: Preserve non-sensitive failure diagnostics
+        if: failure()
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          echo "Deployment failed for commit=$GITHUB_SHA release=${GITHUB_SHA:0:12}"
+          docker ps -a --filter name=overseas-backend --filter name=overseas-nginx \
+            --format 'table {{.Names}}\t{{.Status}}\t{{.Image}}'
+          find "$DEPLOY_DIR/backups/${GITHUB_SHA:0:12}" -maxdepth 1 -type f \
+            -printf '%f %s bytes\n' 2>/dev/null || true
