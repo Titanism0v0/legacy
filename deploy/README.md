@@ -17,8 +17,8 @@
 - `DB_USERNAME`
 - `DB_PASSWORD`
 - `JWT_SECRET`
-- `PAYMENT_DOMAIN`
 - `PAYMENT_PROVIDER`
+- `ALIPAY_APP_ID` / `ALIPAY_PRIVATE_KEY_PATH` / `ALIPAY_PUBLIC_KEY_PATH` / `ALIPAY_NOTIFY_URL`（或对应微信参数）
 - `FILE_UPLOAD_PATH`
 - `MODERATION_ENABLED` / `MODERATION_AI_REQUIRED`
 - `MODERATION_BASE_URL` / `MODERATION_API_KEY` / `MODERATION_MODEL`
@@ -85,12 +85,12 @@ printf '%s\n' "$ADMIN_HASH"
 
 ## 6) HTTP/IP 与 HTTPS 准备
 
-- 当前 `deploy/nginx/default.conf` 继续提供 HTTP/IP 兼容模式，并带基础 CSP、frame、MIME 嗅探和 Referrer 安全头；该模式不适合公网传输 JWT、KYC 或付款凭证。
+- 当前 `deploy/nginx/default.conf` 继续提供 HTTP/IP 兼容模式，并带基础 CSP、frame、MIME 嗅探和 Referrer 安全头；该模式不适合公网传输 JWT、KYC 或支付信息。
 - `deploy/nginx/https.example.conf` 提供 HTTP 308 跳转、TLS 1.2/1.3、HSTS 和安全头示例，不会申请证书，也不包含虚构域名。
 - 启用 HTTPS 前，运维人员必须将示例复制为服务器上的实际配置，填写已解析域名，把真实证书和私钥放进权限受控的 `TLS_CERT_DIR`，再将 `NGINX_CONFIG_PATH` 指向该配置。Compose 会把证书目录只读挂载到 `/run/secrets`。
 - 生产 `CORS_ALLOWED_ORIGINS` 必须是实际 HTTPS 前端 Origin（多个值用英文逗号分隔），禁止 `*`、路径、查询参数和用户信息。默认 localhost 值仅用于本地联调。
 - 切换前执行 `nginx -t`；切换后使用 `curl` 检查 HTTP 跳转、证书链、HSTS/CSP、合法 Origin 预检和随机 Origin 拒绝。
-- 同步填写 `PAYMENT_DOMAIN` 与支付回调地址，避免 mixed-content。
+- 支付二维码由支付宝/微信网关动态生成，不依赖站点域名拼接；仍须在支付平台配置并复核实际 HTTPS 回调地址。
 - 无论使用 HTTP 还是 HTTPS，都必须保留 `/api/` 原路径反代。后端 `context-path=/api`，因此 `proxy_pass http://backend:8080` 不能追加会剥离 `/api` 的尾斜杠。
 - `/api/ws/` 必须继续传递 `Upgrade`/`Connection`，最终 WebSocket 地址为 `/api/ws/chat`。
 
@@ -116,4 +116,12 @@ backups/<release-id>/manifest.sha256
 - 异地保留数由 Environment 变量 `MIRROR_KEEP_BACKUPS` 控制，必须不少于 5，建议结合存储端生命周期保留更长周期。
 - 每月至少在隔离 MySQL 与 uploads 目录执行一次恢复抽检，记录 release ID、操作者、耗时、四项哈希与结果，不记录 SQL、上传内容或密钥。
 - Linux/CI 可运行 `bash deploy/scripts/test-release-backup.sh`，验证权限、双份哈希、失败清理以及损坏 manifest 拒绝逻辑。
+
+## 8) 动态支付与历史私有资产治理
+
+- `PAYMENT_PROVIDER` 默认是 `ALIPAY`；没有完整网关配置时必须安全失败，不得回退到固定二维码或人工凭证。
+- 新订单只使用动态预下单和状态查询；`/upload/payment-proof`、KYC 收款码上传和人工确认端点已停止使用。
+- 历史 `LEGACY_QR` 流水只读展示。买家与商家删除订单仅隐藏各自列表，管理员不能全局删除财务订单，只能通过字段白名单接口纠正并留下审计记录。
+- 数据库治理脚本 `database/legacy_private_assets_cleanup_20260717.sql` 只能在人工核对候选、设置批次号并完成备份后执行，且必须人工选择 `COMMIT`；回滚使用同批次 rollback SQL。
+- 文件先按导出的 `asset_id,relative_path,sha256` 清单移动到隔离目录，保留整整七天。七天内可用 restore 脚本恢复；永久清除不属于自动脚本，必须单独审批，执行后不可逆。
 

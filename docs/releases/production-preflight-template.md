@@ -51,7 +51,7 @@ du -sh "$DEPLOY_DIR/frontend" "$DEPLOY_DIR/backend" "$DEPLOY_DIR/backups" "$DEPL
 set -a
 . "$DEPLOY_DIR/.env"
 set +a
-for key in DB_URL DB_USERNAME DB_PASSWORD JWT_SECRET FILE_UPLOAD_PATH PAYMENT_DOMAIN; do
+for key in DB_URL DB_USERNAME DB_PASSWORD JWT_SECRET FILE_UPLOAD_PATH PAYMENT_PROVIDER; do
   if [ -n "${!key:-}" ]; then printf '%s=present\n' "$key"; else printf '%s=missing\n' "$key"; fi
 done
 printf 'JWT_SECRET_BYTES=%s\n' "$(printf '%s' "$JWT_SECRET" | wc -c)"
@@ -60,7 +60,7 @@ unset DB_URL DB_USERNAME DB_PASSWORD JWT_SECRET
 
 - [ ] `JWT_SECRET` 至少 64 UTF-8 字节、随机生成、无首尾空白且不是仓库示例占位符。
 - [ ] `DB_URL`、`DB_USERNAME`、`FILE_UPLOAD_PATH` 指向已批准的目标环境。
-- [ ] `PAYMENT_DOMAIN` 与实际 HTTP/IP 或 HTTPS 入口一致；回调地址由支付侧配置复核。
+- [ ] `PAYMENT_PROVIDER` 是已批准的动态网关，应用 ID、签名密钥与实际 HTTPS 回调地址已在受控环境中复核；变量缺失时不会回退到固定二维码。
 - [ ] `CORS_ALLOWED_ORIGINS` 只含实际 HTTPS Origin（保留 HTTP/IP 模式时须有书面风险接受），不含 `*`、路径或查询参数。
 - [ ] AI Key、数据库密码、支付密钥和证书只存在于受控密钥/宿主机配置中，未进入 Git、Artifact 或日志。
 
@@ -116,7 +116,7 @@ docker compose -f "$DEPLOY_DIR/docker-compose.yml" --env-file "$DEPLOY_DIR/.env"
 ```
 
 - [ ] 公网发布使用有效证书与实际域名；证书目录只读挂载且私钥不在仓库。
-- [ ] 当前若保留 HTTP/IP 兼容模式，已明确不得用于公网传输 JWT、KYC、收款码或付款凭证。
+- [ ] 当前若保留 HTTP/IP 兼容模式，已明确不得用于公网传输 JWT、KYC 或支付信息。
 - [ ] `/api/` 不剥离后端 `context-path=/api`。
 - [ ] `/api/ws/chat` 仍经过 `/api/ws/` Upgrade 代理。
 - [ ] HTTPS 配置含 HSTS、CSP、MIME 嗅探、frame 和 Referrer 安全头。

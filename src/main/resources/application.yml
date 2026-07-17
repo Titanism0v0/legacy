@@ -71,9 +71,7 @@ file:
     path: ${FILE_UPLOAD_PATH:./uploads/}
 
 payment:
-  provider: ${PAYMENT_PROVIDER:LEGACY_QR}
-  qrcode:
-    payment-domain: ${PAYMENT_DOMAIN:http://localhost:8081}
+  provider: ${PAYMENT_PROVIDER:ALIPAY}
   wechat:
     gateway: ${WECHAT_GATEWAY:https://api.mch.weixin.qq.com}
     app-id: ${WECHAT_APP_ID:}
@@ -130,6 +128,9 @@ performance:
 logging:
   level:
     org.springframework.web.client: WARN
+    com.alipay.api: OFF
+    sdk.biz: OFF
+    sdk.comm: OFF
 
 management:
   endpoints:

@@ -46,6 +46,27 @@ class ObservabilityConfigurationTest {
                 .contains("<totalSizeCap>1GB</totalSizeCap>");
     }
 
+    @Test
+    void dynamicPaymentIsDefaultAndVerboseSdkLogsAreDisabled() throws Exception {
+        String application = read("src/main/resources/application.yml");
+        String compose = read("deploy/docker-compose.yml");
+        String envExample = read("deploy/.env.example");
+
+        assertThat(application)
+                .contains("provider: ${PAYMENT_PROVIDER:ALIPAY}")
+                .contains("com.alipay.api: OFF", "sdk.biz: OFF", "sdk.comm: OFF")
+                .doesNotContain("payment-domain")
+                .doesNotContain("payment.qrcode");
+        assertThat(compose)
+                .contains("PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-ALIPAY}")
+                .doesNotContain("PAYMENT_DOMAIN");
+        assertThat(envExample)
+                .contains("PAYMENT_PROVIDER=ALIPAY")
+                .doesNotContain("PAYMENT_DOMAIN");
+        assertThat(Files.exists(Paths.get(
+                "src/main/java/com/overseas/purchase/service/payment/LegacyQrPaymentProvider.java"))).isFalse();
+    }
+
     private String read(String path) throws Exception {
         return new String(Files.readAllBytes(Paths.get(path)), StandardCharsets.UTF_8);
     }
