@@ -81,7 +81,7 @@ PR CI 的 `Backend tests` 使用一次性 MySQL 8.0 服务设置 `FLYWAY_IT_*`�
 
 - [x] 匿名 `GET /api/upload/avatar/{file}` 可读取公开头像；匿名 `GET /api/upload/kyc/{file}`、`/api/upload/payment-proof/{file}` 和 `/api/private-file/{id}` 返回 401/404。（2026-07-15 本地一次性环境）
 - [x] KYC 所有者与管理员可经 `/api/private-file/{assetId}` 查看材料；普通陌生用户返回 403/404。（2026-07-15 本地一次性环境）
-- [x] 已绑定付款凭证仅买家、订单卖家和管理员可查看；付款页收款码通过带 Token 的 Blob 请求展示，不存在公开静态 URL。（浏览器覆盖买家/管理员，权限回归测试覆盖订单卖家）
+- [x] 新订单不再提供固定收款码、付款凭证上传或人工确认控件；动态二维码和中文状态通过浏览器回归测试。（2026-07-17 本地 Playwright）
 - [x] 新注册用户密码以 `$2` 开头；旧 MD5 用户正确登录后升级为 BCrypt，错误密码不改变原哈希。（浏览器注册 + 后端回归测试）
 - [ ] 服务器 `.env` 配置随机 `JWT_SECRET`；轮换后旧 Token 返回 401，新登录 Token 可访问受保护接口。
 - [x] 发布此协议变更前备份数据库、上传目录、前端 dist 和后端 JAR；回滚必须恢复同一版本组。（2026-07-15 release `local-p1-20260715` 实演）
@@ -123,7 +123,7 @@ PR CI 的 `Backend tests` 使用一次性 MySQL 8.0 服务设置 `FLYWAY_IT_*`�
 - [ ] 复制 `docs/releases/production-preflight-template.md`，以真实短 SHA 命名；发布负责人、独立复核人和观察窗口已填写。
 - [ ] 目标 MySQL 8.0.x、`utf8mb4` 和 `flyway_schema_history` 只读检查通过，无失败或伪造记录。
 - [ ] 仅检查 `.env` 必填项存在性与 `JWT_SECRET` 字节数，未把任何变量值复制到终端记录、文档或 CI 日志。
-- [ ] `DB_URL`、uploads、支付域名/回调、CORS Origin 均由目标环境负责人确认；HTTP/IP 兼容模式的公网风险已明确。
+- [ ] `DB_URL`、uploads、动态支付 Provider/回调、CORS Origin 均由目标环境负责人确认；HTTP/IP 兼容模式的公网风险已明确。
 - [ ] 磁盘可同时容纳当前版本、新 release、本地备份、回滚解压和 20% 余量。
 - [ ] 本次四件套本地/异地 manifest 都在激活前通过；回滚命令、release ID、联系人和观察窗口已复核。
 - [ ] 所有项都有命令摘要或受控截图证据；任一失败时预检结论为 `HOLD`，不批准 Environment。
@@ -136,3 +136,14 @@ PR CI 的 `Backend tests` 使用一次性 MySQL 8.0 服务设置 `FLYWAY_IT_*`�
 - [ ] `backend/logs` 的应用与 GC 日志按策略轮转，Docker stdout/stderr 有 10 MB × 5 上限；Nginx access log 不包含查询串 Token。
 - [ ] 按 `deploy/observability.md` 在非生产环境验证 5xx、支付回调、WebSocket、磁盘和备份失败告警，并记录触发/恢复时间。
 - [ ] 发布后观察一个完整业务窗口并记录请求量、错误数、P95、WebSocket/支付成功率和磁盘增长；数据不足时明确标记基线未完成。
+
+## 17. 动态支付、订单治理与历史私有资产清理
+
+- [ ] 支付宝/微信动态预下单返回二维码和等待付款状态；Provider 缺失或配置不完整时只返回安全提示，不生成固定二维码。
+- [ ] 页面不存在付款凭证上传、人工确认或商家固定收款码控件；历史 `LEGACY_QR` 行只读显示，私有文件内容不可回读。
+- [ ] 买家隐藏订单后商家仍可见；商家再隐藏后管理员仍可见。管理员不能全局删除财务订单。
+- [ ] 管理员支付纠正只提交允许的状态、网关交易号和备注字段，每次修改都有修改前/后审计；金额、币种、订单号和参与方不可编辑。
+- [ ] 执行 `database/legacy_private_assets_cleanup_20260717.sql` 前，设置唯一批次号并人工核对类型计数、引用计数和完整候选；不得自动连接或执行生产库。
+- [ ] 将 SQL 候选导出为含 `asset_id,relative_path,sha256` 的 UTF-8 清单，先以 `-WhatIf`/`--dry-run` 验证，再移动到批次隔离目录；任一哈希或路径不匹配应立即停止。
+- [ ] 七天内使用同批次 rollback SQL 和 restore 脚本完成隔离恢复演练；永久清除必须等满七天并另行人工审批，清除后不可逆。
+- [ ] 买家订单、支付弹窗、商家订单、管理员订单/用户/社区及登录注册等页面的固定说明和状态均为中文，不直接显示 API 枚举。
