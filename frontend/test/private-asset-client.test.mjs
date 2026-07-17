@@ -96,44 +96,27 @@ test('main layout reads currency from the global mixin without redefining it in 
   assert.doesNotMatch(source, /currentCurrency:\s*this\.\$store\.state\.currency/)
 })
 
-test('admin order detail reads payment proof as a revocable blob URL', async () => {
-  const requests = []
-  const revoked = []
-  const proofBlob = { type: 'image/png' }
-  const component = await loadVueComponentOptions('../src/views/admin/OrderManage.vue', {
-    axios: {
-      async get(path, config) {
-        requests.push({ path, config })
-        return { data: proofBlob }
-      }
-    },
-    URL: {
-      createObjectURL(blob) {
-        assert.equal(blob, proofBlob)
-        return 'blob:payment-proof'
-      },
-      revokeObjectURL(url) {
-        revoked.push(url)
-      }
-    }
-  })
-  const context = {
-    ...component.data(),
-    currentOrder: { id: 7, paymentProof: '42' },
-    $message: { error() {} }
+test('retired fixed QR and payment proof controls are absent while dynamic polling remains', async () => {
+  const sources = {}
+  for (const [name, path] of Object.entries({
+    orders: '../src/views/Orders.vue',
+    payment: '../src/views/Payment.vue',
+    profile: '../src/views/UserProfile.vue',
+    adminUsers: '../src/views/admin/UserManage.vue',
+    adminOrders: '../src/views/admin/OrderManage.vue',
+    api: '../src/api/index.js'
+  })) {
+    sources[name] = await readFile(new URL(path, import.meta.url), 'utf8')
   }
-  context.clearPaymentProofPreview = component.methods.clearPaymentProofPreview.bind(context)
 
-  await component.methods.previewPaymentProof.call(context)
-
-  assert.equal(requests.length, 1)
-  assert.equal(requests[0].path, '/private-file/42')
-  assert.equal(requests[0].config.responseType, 'blob')
-  assert.equal(context.paymentProofPreviewUrl, 'blob:payment-proof')
-
-  component.methods.clearPaymentProofPreview.call(context)
-  assert.deepEqual(revoked, ['blob:payment-proof'])
-  assert.equal(context.paymentProofPreviewUrl, '')
+  assert.doesNotMatch(sources.orders, /payment-proof|requiresPaymentProof|sellerPaymentQrAssetId|paymentProofAssetId/)
+  assert.doesNotMatch(sources.payment, /payment-proof|requiresPaymentProof|confirmPayment|paymentProofAssetId/)
+  assert.doesNotMatch(sources.profile, /KYC_PAYMENT_QR|paymentQrAssetId|收款码/)
+  assert.doesNotMatch(sources.adminUsers, /paymentQrPreviewUrl|paymentQrAssetId|查看收款码/)
+  assert.doesNotMatch(sources.adminOrders, /paymentProofPreviewUrl|previewPaymentProof|查看付款凭证/)
+  assert.doesNotMatch(sources.api, /confirmPayment|batchDeleteOrders/)
+  assert.match(sources.orders, /qrCodeImage/)
+  assert.match(sources.orders, /startPaymentPolling/)
 })
 
 test('release backup verifies its manifest from the backup directory', async () => {

@@ -23,6 +23,22 @@ import static org.mockito.Mockito.when;
 class PaymentServiceGatewayValidationTest {
 
     @Test
+    void invalidWechatNotifyDoesNotExposeProviderDetails() {
+        Fixtures fixtures = new Fixtures();
+        when(fixtures.paymentProviderFactory.providerFor("WECHAT_NATIVE")).thenReturn(fixtures.provider);
+        when(fixtures.provider.parseNotify("invalid", Collections.emptyMap(), null))
+                .thenReturn(new PaymentProvider.NotifyResult(
+                        false, null, null, null, null, null, null,
+                        "connection failed at 127.0.0.1:11434 using secret provider"));
+
+        Map<String, String> result = fixtures.service.handleWechatNotify("invalid", Collections.emptyMap());
+
+        assertThat(result.get("code")).isEqualTo("FAIL");
+        assertThat(result.get("message")).isEqualTo("支付通知验证失败");
+        assertThat(result.toString()).doesNotContain("127.0.0.1", "provider", "secret");
+    }
+
+    @Test
     void notifyWithMissingPaidAmountDoesNotWriteSuccessOrMarkPaid() {
         Fixtures fixtures = new Fixtures();
         when(fixtures.provider.parseNotify(null, null, Collections.emptyMap()))
@@ -105,7 +121,7 @@ class PaymentServiceGatewayValidationTest {
 
         assertThat(result.get("historical")).isEqualTo(true);
         assertThat(result.get("privateEvidenceAvailable")).isEqualTo(false);
-        assertThat(result.get("paymentTip")).isEqualTo("Historical manual payment record");
+        assertThat(result.get("paymentTip")).isEqualTo("历史人工支付记录，相关私有凭证已按数据治理策略清理");
         verify(fixtures.paymentProviderFactory, never()).providerFor(any());
     }
 

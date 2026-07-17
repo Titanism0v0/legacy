@@ -24,7 +24,7 @@ public class AdminPaymentController {
     @GetMapping("/orders/{orderId}")
     public Result<AdminPaymentDetailDTO> detail(@PathVariable Long orderId, HttpServletRequest request) {
         if (!"ADMIN".equals(request.getAttribute("role"))) {
-            return Result.error(403, "Forbidden");
+            return Result.error(403, "无权限");
         }
         try {
             return Result.success(adminPaymentService.detail(orderId));
@@ -38,7 +38,7 @@ public class AdminPaymentController {
                                                  @RequestBody AdminPaymentAdjustmentRequest adjustment,
                                                  HttpServletRequest request) {
         if (!"ADMIN".equals(request.getAttribute("role"))) {
-            return Result.error(403, "Forbidden");
+            return Result.error(403, "无权限");
         }
         try {
             Long adminUserId = (Long) request.getAttribute("userId");

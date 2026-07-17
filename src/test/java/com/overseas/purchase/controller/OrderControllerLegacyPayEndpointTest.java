@@ -42,7 +42,7 @@ class OrderControllerLegacyPayEndpointTest {
         mockMvc.perform(post("/order/confirm-payment/1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(410))
-                .andExpect(jsonPath("$.message").value("Manual payment proof is no longer supported"));
+                .andExpect(jsonPath("$.message").value("人工付款凭证已停止使用"));
 
         verifyNoInteractions(paymentService);
     }

@@ -69,14 +69,14 @@ public class OrderController {
 
     @PostMapping("/confirm-payment/{id}")
     public Result<Void> confirmPayment(@PathVariable Long id) {
-        return Result.error(410, "Manual payment proof is no longer supported");
+        return Result.error(410, "人工付款凭证已停止使用");
     }
 
     @PostMapping("/audit")
     public Result<Void> auditOrder(@RequestBody Map<String, Object> params, HttpServletRequest request) {
         String role = (String) request.getAttribute("role");
         if (!"ADMIN".equals(role)) {
-            return Result.error(403, "Forbidden");
+            return Result.error(403, "无权限");
         }
         try {
             Long orderId = Long.valueOf(params.get("orderId").toString());

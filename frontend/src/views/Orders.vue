@@ -1,180 +1,141 @@
 <template>
-  <div class="orders">
-    <h2>My Orders</h2>
+  <div class="orders-page">
+    <h2>我的订单</h2>
     <el-tabs v-model="activeTab" @tab-click="loadOrders">
-      <el-tab-pane label="All" name="" />
-      <el-tab-pane label="Pending Payment" name="PENDING_PAYMENT" />
-      <el-tab-pane label="Paying" name="PAYMENT_PROCESSING" />
-      <el-tab-pane label="Pending Audit" name="PENDING_AUDIT" />
-      <el-tab-pane label="Pending Shipment" name="PENDING_SHIPMENT" />
-      <el-tab-pane label="Purchasing" name="PURCHASING" />
-      <el-tab-pane label="Cross-border" name="INTL_SHIPPING" />
-      <el-tab-pane label="Customs" name="CUSTOMS_CLEARANCE" />
-      <el-tab-pane label="Domestic" name="DOMESTIC_SHIPPING" />
-      <el-tab-pane label="Shipped" name="SHIPPED" />
-      <el-tab-pane label="Completed" name="COMPLETED" />
+      <el-tab-pane label="全部" name="" />
+      <el-tab-pane label="待付款" name="PENDING_PAYMENT" />
+      <el-tab-pane label="支付处理中" name="PAYMENT_PROCESSING" />
+      <el-tab-pane label="待审核" name="PENDING_AUDIT" />
+      <el-tab-pane label="待发货" name="PENDING_SHIPMENT" />
+      <el-tab-pane label="采购中" name="PURCHASING" />
+      <el-tab-pane label="跨境运输" name="INTL_SHIPPING" />
+      <el-tab-pane label="清关中" name="CUSTOMS_CLEARANCE" />
+      <el-tab-pane label="国内配送" name="DOMESTIC_SHIPPING" />
+      <el-tab-pane label="已发货" name="SHIPPED" />
+      <el-tab-pane label="已完成" name="COMPLETED" />
     </el-tabs>
 
-    <el-table :data="orderList" v-loading="loading" style="width: 100%">
-      <el-table-column prop="orderNo" label="Order No." width="190" />
-      <el-table-column label="Product" min-width="180">
+    <el-table :data="orderList" v-loading="loading" empty-text="暂无订单" style="width: 100%">
+      <el-table-column prop="orderNo" label="订单号" width="190" />
+      <el-table-column label="商品" min-width="190">
         <template slot-scope="scope">
           <div class="product-cell">
-            <img :src="scope.row.productImage || '/placeholder.svg'" class="product-img" />
-            <span>{{ scope.row.productTitle }}</span>
+            <img :src="scope.row.productImage || '/placeholder.svg'" alt="商品图片" class="product-img" />
+            <span>{{ scope.row.productTitle || '商品信息不可用' }}</span>
           </div>
         </template>
       </el-table-column>
-      <el-table-column label="Fee Details" width="260">
+      <el-table-column label="费用明细" width="250">
         <template slot-scope="scope">
-          <div class="fee-line">Subtotal: {{ formatOrderAmount(scope.row, scope.row.subtotalPrice) }}</div>
-          <div class="fee-line">Intl shipping: {{ formatOrderAmount(scope.row, scope.row.internationalShippingFeeSnapshot) }}</div>
-          <div class="fee-line">Insurance: {{ formatOrderAmount(scope.row, scope.row.insuranceFeeSnapshot) }}</div>
-          <div class="fee-line">Tax: {{ formatOrderAmount(scope.row, scope.row.taxEstimatedAmount) }}</div>
-          <div class="fee-line total">Total: {{ formatOrderAmount(scope.row, scope.row.totalPrice) }}</div>
+          <div>商品小计：{{ formatOrderAmount(scope.row, scope.row.subtotalPrice) }}</div>
+          <div>国际运费：{{ formatOrderAmount(scope.row, scope.row.internationalShippingFeeSnapshot) }}</div>
+          <div>保险费：{{ formatOrderAmount(scope.row, scope.row.insuranceFeeSnapshot) }}</div>
+          <div>税费：{{ formatOrderAmount(scope.row, scope.row.taxEstimatedAmount) }}</div>
+          <strong>合计：{{ formatOrderAmount(scope.row, scope.row.totalPrice) }}</strong>
         </template>
       </el-table-column>
-      <el-table-column prop="customsClearanceStatus" label="Customs" width="120" />
-      <el-table-column prop="status" label="Status" width="140">
+      <el-table-column label="清关状态" width="130">
+        <template slot-scope="scope">{{ getCustomsStatusText(scope.row.customsClearanceStatus) }}</template>
+      </el-table-column>
+      <el-table-column label="订单状态" width="130">
         <template slot-scope="scope">
-          <el-tag :type="getStatusType(scope.row.status)">{{ getStatusText(scope.row.status) }}</el-tag>
+          <el-tag :type="getStatusType(scope.row.status)">{{ getOrderStatusText(scope.row.status) }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column prop="refundStatus" label="Refund" width="130">
+      <el-table-column label="退款状态" width="130">
+        <template slot-scope="scope">{{ getRefundStatusText(scope.row.refundStatus || 'NONE') }}</template>
+      </el-table-column>
+      <el-table-column label="操作" min-width="390" fixed="right">
         <template slot-scope="scope">
-          <el-tag
-            v-if="scope.row.refundStatus"
-            :type="scope.row.refundStatus === 'REFUND_APPROVED' ? 'success' : (scope.row.refundStatus === 'REFUND_REJECTED' ? 'danger' : 'info')"
+          <el-button size="mini" @click="viewDetail(scope.row)">详情</el-button>
+          <el-button size="mini" type="info" @click="contactPeer(scope.row)">
+            {{ isSellerRole ? '联系买家' : '联系商家' }}
+          </el-button>
+          <el-button
+            v-if="canPay(scope.row)"
             size="mini"
-          >
-            {{ scope.row.refundStatus }}
-          </el-tag>
-          <span v-else>-</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="Actions" min-width="340">
-        <template slot-scope="scope">
-          <el-button size="small" @click="viewDetail(scope.row)">Detail</el-button>
-          <el-button size="small" type="info" @click="contactPeer(scope.row)">
-            {{ isSellerRole ? 'Contact Buyer' : 'Contact Seller' }}
-          </el-button>
-          <el-button
-            v-if="scope.row.status === 'PENDING_PAYMENT' || scope.row.status === 'PAYMENT_PROCESSING'"
             type="primary"
-            size="small"
             @click="payOrder(scope.row.id)"
-          >
-            Pay
-          </el-button>
+          >支付</el-button>
           <el-button
-            v-if="scope.row.status === 'SHIPPED'"
+            v-if="scope.row.status === 'SHIPPED' && !isSellerRole"
+            size="mini"
             type="success"
-            size="small"
             @click="confirmReceipt(scope.row.id)"
-          >
-            Confirm Receipt
-          </el-button>
+          >确认收货</el-button>
           <el-button
-            v-if="scope.row.status === 'COMPLETED' || scope.row.status === 'SHIPPED'"
-            size="small"
+            v-if="!isSellerRole && (scope.row.status === 'SHIPPED' || scope.row.status === 'COMPLETED')"
+            size="mini"
             @click="applyAfterSales(scope.row.id)"
-          >
-            After-sales
-          </el-button>
-          <el-button
-            v-if="scope.row.status === 'PENDING_PAYMENT' || scope.row.status === 'PAYMENT_PROCESSING' || scope.row.status === 'PENDING_SHIPMENT'"
-            type="danger"
-            size="small"
-            @click="cancelOrder(scope.row.id)"
-          >
-            Cancel
-          </el-button>
+          >申请售后</el-button>
+          <el-button size="mini" type="danger" plain @click="deleteOrder(scope.row.id)">删除</el-button>
         </template>
       </el-table-column>
     </el-table>
 
-    <el-dialog title="Payment" :visible.sync="paymentDialogVisible" width="460px" center>
-      <div class="pay-box">
-        <p>Order: {{ paymentInfo.orderNo }}</p>
-        <p class="pay-amount">Amount: {{ formatLiteralPrice(paymentInfo.amount, paymentInfo.currency || 'CNY') }}</p>
-        <p class="pay-tip">{{ paymentInfo.paymentTip || 'Scan the QR code to complete payment.' }}</p>
-        <img v-if="paymentInfo.qrCodeImage" :src="paymentInfo.qrCodeImage" class="pay-qrcode" />
-        <p v-else class="pay-empty">No QR code is available.</p>
-        <p v-if="paymentInfo.receiverName" class="seller-line">Receiver: {{ paymentInfo.receiverName }}</p>
-        <p v-if="paymentStatusText" class="status-line">Txn status: {{ paymentStatusText }}</p>
-        <p v-if="paymentStatus.orderStatus" class="status-line">Order status: {{ paymentStatus.orderStatus }}</p>
-
-        <div v-if="paymentInfo.requiresPaymentProof" class="proof-box">
-          <div class="proof-header">Payment proof</div>
-          <div class="proof-row">
-            <span class="private-file-status">{{ paymentProofAssetId ? 'Private proof uploaded' : 'No proof uploaded' }}</span>
-            <el-upload action="" :show-file-list="false" :auto-upload="false" :on-change="uploadPaymentProof">
-              <el-button size="small" :loading="paymentProofUploading">Upload</el-button>
-            </el-upload>
-          </div>
-          <img v-if="paymentProofPreviewUrl" :src="paymentProofPreviewUrl" class="proof-preview" />
-        </div>
-
-        <p v-else class="polling-hint">
-          The page checks payment status automatically. If your local callback is not reachable, keep this dialog open for a few seconds after payment.
-        </p>
+    <el-dialog title="订单支付" :visible.sync="paymentDialogVisible" width="480px" @closed="closePaymentDialog">
+      <div class="payment-box">
+        <p>订单号：{{ paymentInfo.orderNo || '-' }}</p>
+        <p class="payment-amount">支付金额：{{ formatLiteralPrice(paymentInfo.amount, paymentInfo.currency) }}</p>
+        <template v-if="paymentInfo.historical">
+          <el-alert
+            title="历史人工支付记录，相关私有凭证已按数据治理策略清理"
+            type="info"
+            :closable="false"
+            show-icon
+          />
+        </template>
+        <template v-else>
+          <p>{{ paymentInfo.paymentTip || '请扫描动态二维码完成支付' }}</p>
+          <img v-if="paymentInfo.qrCodeImage" :src="paymentInfo.qrCodeImage" alt="支付二维码" class="payment-qrcode" />
+          <el-empty v-else description="暂未获取到支付二维码" :image-size="80" />
+          <p>支付状态：{{ getPaymentStatusText(paymentStatus.txnStatus || paymentInfo.txnStatus || paymentInfo.status) }}</p>
+          <p>订单状态：{{ getOrderStatusText(paymentStatus.orderStatus || 'PAYMENT_PROCESSING') }}</p>
+          <p class="payment-hint">页面会自动查询支付状态，本地回调不可达时请在付款后保持弹窗数秒。</p>
+        </template>
       </div>
       <span slot="footer">
-        <el-button @click="closePaymentDialog">Close</el-button>
+        <el-button @click="closePaymentDialog">关闭</el-button>
         <el-button
-          v-if="paymentInfo.requiresPaymentProof"
-          type="primary"
-          :loading="paymentConfirming"
-          @click="confirmPaymentClick"
-        >
-          Submit Proof
-        </el-button>
-        <el-button
-          v-else
+          v-if="!paymentInfo.historical"
           type="primary"
           :loading="paymentStatusLoading"
           @click="refreshPaymentStatus(true)"
-        >
-          Refresh Status
-        </el-button>
+        >刷新支付状态</el-button>
       </span>
     </el-dialog>
 
-    <el-dialog title="Order Detail" :visible.sync="detailVisible" width="760px">
+    <el-dialog title="订单详情" :visible.sync="detailVisible" width="760px">
       <el-descriptions v-if="currentOrder" :column="2" border>
-        <el-descriptions-item label="Order No.">{{ currentOrder.orderNo }}</el-descriptions-item>
-        <el-descriptions-item label="Status">{{ getStatusText(currentOrder.status) }}</el-descriptions-item>
-        <el-descriptions-item label="Payment Currency">{{ currentOrder.paymentCurrencySnapshot || 'CNY' }}</el-descriptions-item>
-        <el-descriptions-item label="Tax Mode">
-          {{ currentOrder.taxModeSnapshot === 'CBEC_PREFERENTIAL' ? 'CBEC preferential' : 'General trade estimate' }}
-        </el-descriptions-item>
-        <el-descriptions-item label="Receiver">{{ currentOrder.receiverName }}</el-descriptions-item>
-        <el-descriptions-item label="Phone">{{ currentOrder.receiverPhone }}</el-descriptions-item>
-        <el-descriptions-item label="Address" :span="2">{{ currentOrder.fullAddress }}</el-descriptions-item>
-        <el-descriptions-item label="Subtotal">{{ formatOrderAmount(currentOrder, currentOrder.subtotalPrice) }}</el-descriptions-item>
-        <el-descriptions-item label="Intl shipping">{{ formatOrderAmount(currentOrder, currentOrder.internationalShippingFeeSnapshot) }}</el-descriptions-item>
-        <el-descriptions-item label="Insurance">{{ formatOrderAmount(currentOrder, currentOrder.insuranceFeeSnapshot) }}</el-descriptions-item>
-        <el-descriptions-item label="Tax base">
-          {{ formatOrderAmount(currentOrder, (Number(currentOrder.subtotalPrice || 0) + Number(currentOrder.shippingFeeSnapshot || 0))) }}
-        </el-descriptions-item>
-        <el-descriptions-item label="Tariff">{{ formatOrderAmount(currentOrder, currentOrder.tariffAmountSnapshot) }}</el-descriptions-item>
-        <el-descriptions-item label="VAT">{{ formatOrderAmount(currentOrder, currentOrder.vatAmountSnapshot) }}</el-descriptions-item>
-        <el-descriptions-item label="Consumption Tax">{{ formatOrderAmount(currentOrder, currentOrder.consumptionTaxAmountSnapshot) }}</el-descriptions-item>
-        <el-descriptions-item label="Tax">{{ formatOrderAmount(currentOrder, currentOrder.taxEstimatedAmount) }}</el-descriptions-item>
-        <el-descriptions-item label="Total">{{ formatOrderAmount(currentOrder, currentOrder.totalPrice) }}</el-descriptions-item>
-        <el-descriptions-item label="Customs">{{ currentOrder.customsClearanceStatus || '-' }}</el-descriptions-item>
-        <el-descriptions-item label="Refund">{{ currentOrder.refundStatus || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="订单号">{{ currentOrder.orderNo }}</el-descriptions-item>
+        <el-descriptions-item label="订单状态">{{ getOrderStatusText(currentOrder.status) }}</el-descriptions-item>
+        <el-descriptions-item label="支付币种">{{ currentOrder.paymentCurrencySnapshot || 'CNY' }}</el-descriptions-item>
+        <el-descriptions-item label="计税口径">{{ getTaxModeText(currentOrder.taxModeSnapshot) }}</el-descriptions-item>
+        <el-descriptions-item label="收货人">{{ currentOrder.receiverName || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="联系电话">{{ currentOrder.receiverPhone || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="收货地址" :span="2">{{ currentOrder.fullAddress || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="商品小计">{{ formatOrderAmount(currentOrder, currentOrder.subtotalPrice) }}</el-descriptions-item>
+        <el-descriptions-item label="国际运费">{{ formatOrderAmount(currentOrder, currentOrder.internationalShippingFeeSnapshot) }}</el-descriptions-item>
+        <el-descriptions-item label="保险费">{{ formatOrderAmount(currentOrder, currentOrder.insuranceFeeSnapshot) }}</el-descriptions-item>
+        <el-descriptions-item label="税费">{{ formatOrderAmount(currentOrder, currentOrder.taxEstimatedAmount) }}</el-descriptions-item>
+        <el-descriptions-item label="订单合计">{{ formatOrderAmount(currentOrder, currentOrder.totalPrice) }}</el-descriptions-item>
+        <el-descriptions-item label="清关状态">{{ getCustomsStatusText(currentOrder.customsClearanceStatus) }}</el-descriptions-item>
+        <el-descriptions-item label="退款状态">{{ getRefundStatusText(currentOrder.refundStatus || 'NONE') }}</el-descriptions-item>
       </el-descriptions>
-      <span slot="footer">
-        <el-button @click="detailVisible = false">Close</el-button>
-      </span>
+      <span slot="footer"><el-button @click="detailVisible = false">关闭</el-button></span>
     </el-dialog>
   </div>
 </template>
 
 <script>
-import axios from '@/utils/axios'
 import { formatPriceDisplay } from '@/utils/currency'
+import {
+  getCustomsStatusText,
+  getOrderStatusText,
+  getPaymentStatusText,
+  getRefundStatusText,
+  getTaxModeText
+} from '@/utils/displayText'
 import { orderApi, paymentApi } from '../api'
 
 export default {
@@ -190,10 +151,6 @@ export default {
       paymentStatusLoading: false,
       paymentPollTimer: null,
       currentPaymentOrderId: null,
-      paymentConfirming: false,
-      paymentProofUploading: false,
-      paymentProofAssetId: null,
-      paymentProofPreviewUrl: '',
       detailVisible: false,
       currentOrder: null
     }
@@ -201,10 +158,7 @@ export default {
   computed: {
     isSellerRole() {
       const user = this.$store.state.user
-      return user && user.role === 'SELLER'
-    },
-    paymentStatusText() {
-      return this.paymentStatus.txnStatus || this.paymentInfo.txnStatus || this.paymentInfo.status || ''
+      return Boolean(user && user.role === 'SELLER')
     }
   },
   created() {
@@ -212,10 +166,13 @@ export default {
   },
   beforeDestroy() {
     this.stopPaymentPolling()
-    this.revokePreview('paymentProofPreviewUrl')
-    this.revokePreview('paymentInfo.qrCodeImage')
   },
   methods: {
+    getCustomsStatusText,
+    getOrderStatusText,
+    getPaymentStatusText,
+    getRefundStatusText,
+    getTaxModeText,
     async loadOrders() {
       this.loading = true
       try {
@@ -223,199 +180,94 @@ export default {
         this.orderList = res.data || []
       } catch (error) {
         this.orderList = []
-        this.$message.error(error.message || 'Failed to load orders')
+        this.$message.error(error.message || '订单加载失败，请稍后重试')
       } finally {
         this.loading = false
       }
     },
-    getStatusText(status) {
-      const statusMap = {
-        PENDING_PAYMENT: 'Pending Payment',
-        PAYMENT_PROCESSING: 'Paying',
-        PENDING_AUDIT: 'Pending Audit',
-        PENDING_SHIPMENT: 'Pending Shipment',
-        PURCHASING: 'Purchasing',
-        PURCHASED: 'Purchased',
-        INTL_SHIPPING: 'Cross-border Shipping',
-        CUSTOMS_CLEARANCE: 'Customs Clearance',
-        WAREHOUSE_INSPECTION: 'Warehouse Inspection',
-        DOMESTIC_SHIPPING: 'Domestic Shipping',
-        SHIPPED: 'Shipped',
-        COMPLETED: 'Completed',
-        CANCELLED: 'Cancelled',
-        REJECTED: 'Rejected'
-      }
-      return statusMap[status] || status
+    canPay(order) {
+      return !this.isSellerRole && !this.isHistorical(order) &&
+        (order.status === 'PENDING_PAYMENT' || order.status === 'PAYMENT_PROCESSING')
+    },
+    isHistorical(order) {
+      return Boolean(order && String(order.paymentChannel || '').toUpperCase() === 'LEGACY_QR')
     },
     getStatusType(status) {
-      const typeMap = {
-        PENDING_PAYMENT: 'warning',
-        PAYMENT_PROCESSING: 'warning',
-        PENDING_AUDIT: 'warning',
-        PENDING_SHIPMENT: 'info',
-        PURCHASING: 'info',
-        PURCHASED: 'info',
-        INTL_SHIPPING: '',
-        CUSTOMS_CLEARANCE: 'warning',
-        WAREHOUSE_INSPECTION: 'warning',
-        DOMESTIC_SHIPPING: '',
-        SHIPPED: '',
-        COMPLETED: 'success',
-        CANCELLED: 'danger',
-        REJECTED: 'danger'
-      }
-      return typeMap[status] || ''
+      if (status === 'COMPLETED') return 'success'
+      if (status === 'CANCELLED') return 'danger'
+      if (status === 'PENDING_PAYMENT' || status === 'PAYMENT_PROCESSING') return 'warning'
+      return 'info'
     },
     async payOrder(id) {
       try {
         const res = await paymentApi.prepay(id)
         this.paymentInfo = res.data || {}
-        if (this.paymentInfo.sellerPaymentQrAssetId) {
-          const qrCodeImage = await this.fetchPrivatePreview(this.paymentInfo.sellerPaymentQrAssetId, id)
-          this.$set(this.paymentInfo, 'qrCodeImage', qrCodeImage)
-        }
         this.paymentStatus = {
           txnStatus: this.paymentInfo.txnStatus || this.paymentInfo.status,
           orderStatus: 'PAYMENT_PROCESSING'
         }
         this.currentPaymentOrderId = id
-        this.paymentProofAssetId = null
-        this.revokePreview('paymentProofPreviewUrl')
         this.paymentDialogVisible = true
         this.startPaymentPolling()
       } catch (error) {
-        this.$message.error(error.message || 'Failed to create payment order')
+        this.$message.error(error.message || '创建支付订单失败，请稍后重试')
       }
     },
     startPaymentPolling() {
       this.stopPaymentPolling()
-      if (this.paymentInfo.requiresPaymentProof || !this.currentPaymentOrderId) {
-        return
-      }
-      this.paymentPollTimer = setInterval(() => {
-        this.refreshPaymentStatus(false)
-      }, 3000)
+      if (!this.currentPaymentOrderId || this.paymentInfo.historical) return
+      this.paymentPollTimer = setInterval(() => this.refreshPaymentStatus(false), 3000)
     },
     stopPaymentPolling() {
-      if (this.paymentPollTimer) {
-        clearInterval(this.paymentPollTimer)
-        this.paymentPollTimer = null
-      }
+      if (this.paymentPollTimer) clearInterval(this.paymentPollTimer)
+      this.paymentPollTimer = null
     },
     async refreshPaymentStatus(showToast) {
-      if (!this.currentPaymentOrderId) {
-        return
-      }
+      if (!this.currentPaymentOrderId) return
       this.paymentStatusLoading = true
       try {
         const res = await paymentApi.getStatus(this.currentPaymentOrderId)
         this.paymentStatus = res.data || {}
-        if (this.paymentStatus.paid || this.paymentStatus.orderStatus === 'PENDING_SHIPMENT' || this.paymentStatus.orderStatus === 'SHIPPED' || this.paymentStatus.orderStatus === 'COMPLETED') {
+        if (this.paymentStatus.paid || ['PENDING_SHIPMENT', 'SHIPPED', 'COMPLETED'].includes(this.paymentStatus.orderStatus)) {
           this.stopPaymentPolling()
-          if (showToast !== false) {
-            this.$message.success('Payment confirmed')
-          }
+          if (showToast !== false) this.$message.success('支付状态已确认')
           this.closePaymentDialog()
-          this.loadOrders()
+          await this.loadOrders()
         }
       } catch (error) {
-        if (showToast !== false) {
-          this.$message.error(error.message || 'Failed to refresh payment status')
-        }
+        if (showToast !== false) this.$message.error(error.message || '刷新支付状态失败，请稍后重试')
       } finally {
         this.paymentStatusLoading = false
-      }
-    },
-    async uploadPaymentProof(file) {
-      const raw = file.raw
-      if (!raw) return
-      const formData = new FormData()
-      formData.append('file', raw)
-      this.paymentProofUploading = true
-      try {
-        const res = await axios.post('/upload/payment-proof', formData, {
-          headers: {
-            'Content-Type': 'multipart/form-data'
-          }
-        })
-        this.paymentProofAssetId = Number(res.data.assetId)
-        this.setPreview('paymentProofPreviewUrl', raw)
-        this.$message.success('Payment proof uploaded')
-      } catch (error) {
-        this.$message.error(error.message || 'Upload failed')
-      } finally {
-        this.paymentProofUploading = false
-      }
-    },
-    async confirmPaymentClick() {
-      if (!this.currentPaymentOrderId) return
-      if (!this.paymentProofAssetId) {
-        this.$message.warning('Please upload payment proof first')
-        return
-      }
-      this.paymentConfirming = true
-      try {
-        await orderApi.confirmPayment(this.currentPaymentOrderId, {
-          paymentProofAssetId: this.paymentProofAssetId
-        })
-        this.$message.success('Payment proof submitted')
-        this.closePaymentDialog()
-        this.loadOrders()
-      } catch (error) {
-        this.$message.error(error.message || 'Failed to submit payment proof')
-      } finally {
-        this.paymentConfirming = false
       }
     },
     closePaymentDialog() {
       this.stopPaymentPolling()
       this.paymentDialogVisible = false
       this.currentPaymentOrderId = null
-      this.revokePreview('paymentInfo.qrCodeImage')
       this.paymentInfo = {}
       this.paymentStatus = {}
-      this.paymentProofAssetId = null
-      this.revokePreview('paymentProofPreviewUrl')
     },
-    async fetchPrivatePreview(assetId, orderId) {
-      const suffix = orderId ? `?orderId=${encodeURIComponent(orderId)}` : ''
-      const res = await axios.get(`/private-file/${assetId}${suffix}`, { responseType: 'blob' })
-      return URL.createObjectURL(res.data)
-    },
-    setPreview(target, blob) {
-      this.revokePreview(target)
-      this.$set(this, target, URL.createObjectURL(blob))
-    },
-    revokePreview(target) {
-      const segments = target.split('.')
-      let holder = this
-      for (let i = 0; i < segments.length - 1; i += 1) holder = holder[segments[i]]
-      const key = segments[segments.length - 1]
-      if (holder && holder[key] && String(holder[key]).startsWith('blob:')) {
-        URL.revokeObjectURL(holder[key])
+    async deleteOrder(id) {
+      try {
+        await this.$confirm(
+          '该订单只会从当前账号的列表中隐藏，对方和管理员仍可查看。',
+          '删除订单',
+          { type: 'warning' }
+        )
+        await orderApi.deleteOrder(id)
+        this.$message.success('订单已从当前账号隐藏')
+        await this.loadOrders()
+      } catch (error) {
+        if (error !== 'cancel') this.$message.error(error.message || '删除订单失败，请稍后重试')
       }
-      if (holder) holder[key] = ''
     },
     async confirmReceipt(id) {
       try {
         await orderApi.confirmReceipt(id)
-        this.$message.success('Receipt confirmed')
-        this.loadOrders()
+        this.$message.success('已确认收货')
+        await this.loadOrders()
       } catch (error) {
-        this.$message.error(error.message || 'Operation failed')
-      }
-    },
-    async cancelOrder(id) {
-      try {
-        await this.$confirm('Cancel this order?', 'Confirm', { type: 'warning' })
-        await orderApi.cancelOrder(id)
-        this.$message.success('Order cancelled')
-        this.activeTab = ''
-        this.loadOrders()
-      } catch (error) {
-        if (error !== 'cancel') {
-          this.$message.error(error.message || 'Operation failed')
-        }
+        this.$message.error(error.message || '确认收货失败，请稍后重试')
       }
     },
     applyAfterSales(id) {
@@ -423,10 +275,9 @@ export default {
     },
     contactPeer(order) {
       const user = this.$store.state.user
-      if (!user || !order) return
-      const peerUserId = user.role === 'SELLER' ? order.buyerId : order.sellerId
+      const peerUserId = user && user.role === 'SELLER' ? order.buyerId : order.sellerId
       if (!peerUserId) {
-        this.$message.warning('Peer user was not found')
+        this.$message.warning('未找到可联系的用户')
         return
       }
       this.$router.push({ path: '/chat', query: { peerUserId } })
@@ -436,102 +287,22 @@ export default {
       this.detailVisible = true
     },
     formatOrderAmount(order, amount) {
-      const currency = order && order.paymentCurrencySnapshot ? order.paymentCurrencySnapshot : 'CNY'
-      return this.formatLiteralPrice(amount, currency)
+      return this.formatLiteralPrice(amount, order && order.paymentCurrencySnapshot)
     },
     formatLiteralPrice(amount, currency) {
-      return formatPriceDisplay(amount || 0, currency || 'CNY', currency || 'CNY')
+      const code = currency || 'CNY'
+      return formatPriceDisplay(amount || 0, code, code)
     }
   }
 }
 </script>
 
 <style scoped>
-.orders {
-  padding: 20px;
-}
-
-.product-cell {
-  display: flex;
-  align-items: center;
-}
-
-.product-img {
-  width: 60px;
-  height: 60px;
-  margin-right: 10px;
-  object-fit: cover;
-}
-
-.fee-line {
-  line-height: 1.5;
-  font-size: 12px;
-}
-
-.fee-line.total {
-  font-weight: bold;
-}
-
-.pay-box {
-  text-align: center;
-}
-
-.pay-amount {
-  color: var(--danger-color);
-  font-size: 18px;
-  font-weight: 600;
-}
-
-.pay-tip {
-  color: var(--text-secondary);
-  margin-bottom: 12px;
-}
-
-.pay-qrcode {
-  width: 250px;
-  height: 250px;
-  border: 1px solid var(--border-color);
-  padding: 10px;
-  background: #fff;
-}
-
-.pay-empty {
-  color: var(--danger-color);
-}
-
-.seller-line,
-.status-line,
-.polling-hint {
-  margin-top: 12px;
-  color: var(--text-secondary);
-}
-
-.proof-box {
-  margin-top: 16px;
-  text-align: left;
-}
-
-.proof-header {
-  margin-bottom: 8px;
-  font-weight: 600;
-}
-
-.proof-row {
-  display: flex;
-  gap: 8px;
-}
-
-.private-file-status {
-  flex: 1;
-  color: var(--text-secondary);
-}
-
-.proof-preview {
-  display: block;
-  margin-top: 12px;
-  max-width: 220px;
-  border: 1px solid var(--border-color);
-  padding: 8px;
-  background: #fff;
-}
+.orders-page { padding: 20px; }
+.product-cell { display: flex; align-items: center; gap: 10px; }
+.product-img { width: 56px; height: 56px; object-fit: cover; border-radius: 4px; }
+.payment-box { text-align: center; }
+.payment-amount { color: #f56c6c; font-size: 18px; font-weight: 700; }
+.payment-qrcode { width: 260px; height: 260px; object-fit: contain; background: #fff; }
+.payment-hint { color: #909399; line-height: 1.6; }
 </style>

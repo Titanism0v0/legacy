@@ -52,6 +52,7 @@ export const CUSTOMS_STATUS_TEXT = Object.freeze({
 })
 
 export const AUDIT_STATUS_TEXT = Object.freeze({
+  UNSUBMITTED: '未提交',
   PENDING: '待审核',
   APPROVED: '审核通过',
   REJECTED: '审核拒绝',

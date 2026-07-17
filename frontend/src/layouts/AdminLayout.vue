@@ -3,7 +3,7 @@
     <el-header class="admin-header">
       <div class="admin-header-inner">
         <div class="admin-title-group">
-          <div class="admin-badge">ADMIN</div>
+          <div class="admin-badge">管理后台</div>
           <div>
             <div class="admin-title">{{ pageTitle }}</div>
             <div class="admin-subtitle">平台运营工作台</div>

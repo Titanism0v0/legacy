@@ -105,7 +105,7 @@ public class PaymentService {
             result.put("outTradeNo", txn.getOutTradeNo());
             result.put("gatewayTradeNo", txn.getGatewayTradeNo());
             result.put("paymentTip", historical
-                    ? "Historical manual payment record"
+                    ? "历史人工支付记录，相关私有凭证已按数据治理策略清理"
                     : resolvePaymentTip(txn.getChannel()));
         } else {
             result.put("txnStatus", "UNPAID");
@@ -166,7 +166,7 @@ public class PaymentService {
         PaymentProvider provider = paymentProviderFactory.providerFor("WECHAT_NATIVE");
         PaymentProvider.NotifyResult notifyResult = provider.parseNotify(body, headers, null);
         if (!notifyResult.isValid()) {
-            return failNotifyResponse(notifyResult.getMessage());
+            return failNotifyResponse("支付通知验证失败");
         }
         return processNotifyResult(provider.channel(), notifyResult)
                 ? successWechatNotifyResponse()
@@ -393,12 +393,12 @@ public class PaymentService {
 
     private String resolvePaymentTip(String channel) {
         if (CHANNEL_ALIPAY.equalsIgnoreCase(channel)) {
-            return "Open the Alipay sandbox app and scan the QR code to complete payment.";
+            return "请使用支付宝沙箱客户端扫描二维码完成支付";
         }
         if ("WECHAT_NATIVE".equalsIgnoreCase(channel)) {
-            return "Open WeChat and scan the QR code to complete payment.";
+            return "请使用微信扫描二维码完成支付";
         }
-        return "Payment service is temporarily unavailable.";
+        return "支付方式暂不可用，请稍后重试";
     }
 
     private String renderQrCodeImage(String qrContent) {
@@ -532,7 +532,7 @@ public class PaymentService {
     private Map<String, String> failNotifyResponse(String message) {
         Map<String, String> map = new HashMap<>();
         map.put("code", "FAIL");
-        map.put("message", message == null ? "Failed" : message);
+        map.put("message", message == null ? "支付通知处理失败" : message);
         return map;
     }
 }

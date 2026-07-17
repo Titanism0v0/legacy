@@ -166,7 +166,7 @@ class UploadControllerSecurityTest {
                         .requestAttr("userId", 10L))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(410))
-                .andExpect(jsonPath("$.message").value("This private asset type is no longer accepted"));
+                .andExpect(jsonPath("$.message").value("该私有文件类型已停止接收"));
     }
 
     @Test
@@ -178,7 +178,7 @@ class UploadControllerSecurityTest {
                         .requestAttr("userId", 10L))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(410))
-                .andExpect(jsonPath("$.message").value("This private asset type is no longer accepted"));
+                .andExpect(jsonPath("$.message").value("该私有文件类型已停止接收"));
     }
 
     private void assertUploadDirectoryEmpty() throws Exception {

@@ -74,32 +74,23 @@
     <el-card v-if="isSeller" class="kyc-card">
       <div slot="header" class="kyc-header">
         <span>商家资料审核</span>
-        <el-tag :type="kycTagType">{{ userForm.kycStatus || 'UNSUBMITTED' }}</el-tag>
+        <el-tag :type="kycTagType">{{ getAuditStatusText(userForm.kycStatus || 'UNSUBMITTED') }}</el-tag>
       </div>
       <el-alert
         type="info"
         :closable="false"
-        title="当前支付方式为商家收款码转账。请上传身份证明、收款码和货源说明，管理员审核通过后可上架商品。"
+        title="请上传身份证明并填写货源说明，管理员审核通过后可上架商品。支付由平台动态网关统一处理。"
         class="kyc-alert"
       />
       <el-form :model="kycForm" label-width="130px">
         <el-form-item label="身份证明">
           <div class="upload-row">
             <span class="private-file-status">{{ kycForm.identityAssetId ? '已上传私有身份证明' : '未上传' }}</span>
-            <el-upload action="" :show-file-list="false" :auto-upload="false" :on-change="file => uploadKycFile(file, 'identityAssetId', 'KYC_IDENTITY')">
+            <el-upload action="" :show-file-list="false" :auto-upload="false" :on-change="uploadKycFile">
               <el-button size="small">上传</el-button>
             </el-upload>
           </div>
           <img v-if="identityPreviewUrl" :src="identityPreviewUrl" class="payment-preview" />
-        </el-form-item>
-        <el-form-item label="收款码">
-          <div class="upload-row">
-            <span class="private-file-status">{{ kycForm.paymentQrAssetId ? '已上传私有收款码' : '未上传' }}</span>
-            <el-upload action="" :show-file-list="false" :auto-upload="false" :on-change="file => uploadKycFile(file, 'paymentQrAssetId', 'KYC_PAYMENT_QR')">
-              <el-button size="small">上传</el-button>
-            </el-upload>
-          </div>
-          <img v-if="paymentQrPreviewUrl" :src="paymentQrPreviewUrl" class="payment-preview" />
         </el-form-item>
         <el-form-item label="货源说明">
           <el-input
@@ -114,7 +105,7 @@
         </el-form-item>
         <el-form-item>
           <el-button type="primary" :loading="kycSubmitting" @click="submitKyc">提交审核</el-button>
-          <span class="kyc-tip">管理员通过后，买家下单时会看到你的收款码并扫码支付。</span>
+          <span class="kyc-tip">管理员通过后即可发布商品，订单支付由平台动态网关处理。</span>
         </el-form-item>
       </el-form>
     </el-card>
@@ -126,6 +117,7 @@ import { mapState } from 'vuex'
 import { userApi } from '../api'
 import Avatar from '@/components/Avatar.vue'
 import axios from '@/utils/axios'
+import { getAuditStatusText } from '@/utils/displayText'
 
 export default {
   name: 'UserProfile',
@@ -146,11 +138,9 @@ export default {
       },
       kycForm: {
         identityAssetId: null,
-        paymentQrAssetId: null,
         sourceDescription: ''
       },
       identityPreviewUrl: '',
-      paymentQrPreviewUrl: '',
       kycRemark: '',
       kycSubmitting: false
     }
@@ -173,9 +163,9 @@ export default {
   },
   beforeDestroy() {
     this.revokePrivatePreview('identityPreviewUrl')
-    this.revokePrivatePreview('paymentQrPreviewUrl')
   },
   methods: {
+    getAuditStatusText,
     initUserData() {
       if (this.user) {
         this.userForm = { ...this.user }
@@ -187,10 +177,8 @@ export default {
       try {
         const parsed = JSON.parse(this.userForm.kycFiles)
         this.kycForm.identityAssetId = Number(parsed.identityAssetId) || null
-        this.kycForm.paymentQrAssetId = Number(parsed.paymentQrAssetId) || null
         this.kycForm.sourceDescription = parsed.sourceDescription || ''
         this.loadPrivatePreview(this.kycForm.identityAssetId, 'identityPreviewUrl')
-        this.loadPrivatePreview(this.kycForm.paymentQrAssetId, 'paymentQrPreviewUrl')
       } catch (e) {
         // Keep the KYC form empty when legacy metadata cannot be parsed.
       }
@@ -211,19 +199,19 @@ export default {
         this.$message.error(e.message || '头像上传失败')
       }
     },
-    async uploadKycFile(file, field, assetType) {
+    async uploadKycFile(file) {
       const raw = file.raw
       if (!raw) return
       const formData = new FormData()
       formData.append('file', raw)
       try {
-        const res = await axios.post(`/upload/kyc?assetType=${assetType}`, formData, {
+        const res = await axios.post('/upload/kyc?assetType=KYC_IDENTITY', formData, {
           headers: {
             'Content-Type': 'multipart/form-data'
           }
         })
-        this.kycForm[field] = Number(res.data.assetId)
-        this.setPrivatePreview(field === 'identityAssetId' ? 'identityPreviewUrl' : 'paymentQrPreviewUrl', raw)
+        this.kycForm.identityAssetId = Number(res.data.assetId)
+        this.setPrivatePreview('identityPreviewUrl', raw)
         this.$message.success('材料上传成功')
       } catch (e) {
         this.$message.error(e.message || '上传失败')
@@ -240,15 +228,14 @@ export default {
       }
     },
     async submitKyc() {
-      if (!this.kycForm.identityAssetId || !this.kycForm.paymentQrAssetId || !this.kycForm.sourceDescription) {
-        this.$message.warning('请完整填写身份证明、收款码和货源说明')
+      if (!this.kycForm.identityAssetId || !this.kycForm.sourceDescription) {
+        this.$message.warning('请完整填写身份证明和货源说明')
         return
       }
       this.kycSubmitting = true
       try {
         await userApi.submitKyc({
           identityAssetId: this.kycForm.identityAssetId,
-          paymentQrAssetId: this.kycForm.paymentQrAssetId,
           sourceDescription: this.kycForm.sourceDescription,
           remark: this.kycRemark
         })
