@@ -499,13 +499,7 @@ public class PaymentService {
     }
 
     private boolean hasOrderAccess(Order order, Long userId, String role) {
-        if ("ADMIN".equals(role)) {
-            return true;
-        }
-        if (userId == null) {
-            return false;
-        }
-        return userId.equals(order.getBuyerId());
+        return orderService.canActorSee(order, userId, role);
     }
 
     private String buildOutTradeNo(String orderNo) {

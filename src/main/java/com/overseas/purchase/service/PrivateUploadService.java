@@ -117,13 +117,13 @@ public class PrivateUploadService {
         if (asset == null || userId == null) {
             return false;
         }
-        if ("ADMIN".equals(role) || userId.equals(asset.getOwnerUserId())) {
+        if ("ADMIN".equals(role)) {
             return true;
         }
         if (PAYMENT_PROOF.equals(asset.getAssetType()) && ORDER.equals(asset.getBoundType())) {
             return hasOrderAccess(asset.getBoundId(), userId);
         }
-        return false;
+        return userId.equals(asset.getOwnerUserId());
     }
 
     public boolean canRead(UploadAsset asset, Long userId, String role, Long orderId) {
@@ -157,7 +157,8 @@ public class PrivateUploadService {
         }
         Order order = orderMapper.selectById(orderId);
         return order != null && Integer.valueOf(0).equals(order.getDeleted())
-                && (userId.equals(order.getBuyerId()) || userId.equals(order.getSellerId()));
+                && ((userId.equals(order.getBuyerId()) && !Integer.valueOf(1).equals(order.getBuyerHidden()))
+                || (userId.equals(order.getSellerId()) && !Integer.valueOf(1).equals(order.getSellerHidden())));
     }
 
     private Path resolveRelativePath(String relativePath) {

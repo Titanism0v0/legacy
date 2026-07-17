@@ -50,6 +50,23 @@ class PrivateUploadServiceTest {
     }
 
     @Test
+    void hiddenBuyerCannotReadOwnedHistoricalPaymentProof() {
+        Order order = new Order();
+        order.setId(88L);
+        order.setBuyerId(20L);
+        order.setSellerId(30L);
+        order.setBuyerHidden(1);
+        order.setSellerHidden(0);
+        order.setDeleted(0);
+        PrivateUploadService service = serviceWithOrder(order);
+        UploadAsset proof = asset(PrivateUploadService.PAYMENT_PROOF, 20L, PrivateUploadService.ORDER, 88L);
+
+        assertThat(service.canRead(proof, 20L, "USER")).isFalse();
+        assertThat(service.canRead(proof, 30L, "SELLER")).isTrue();
+        assertThat(service.canRead(proof, 1L, "ADMIN")).isTrue();
+    }
+
+    @Test
     void buyerCannotReadHistoricalSellerPaymentQrThroughAnOrder() {
         Order order = new Order();
         order.setId(88L);

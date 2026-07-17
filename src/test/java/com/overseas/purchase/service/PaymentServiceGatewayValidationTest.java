@@ -148,6 +148,7 @@ class PaymentServiceGatewayValidationTest {
 
             when(orderMapper.selectById(10L)).thenReturn(order);
             when(paymentTxnMapper.selectOne(any())).thenReturn(txn);
+            when(orderService.canActorSee(any(Order.class), any(Long.class), any(String.class))).thenCallRealMethod();
             when(paymentProviderFactory.providerFor("ALIPAY")).thenReturn(provider);
             when(provider.channel()).thenReturn("ALIPAY");
         }

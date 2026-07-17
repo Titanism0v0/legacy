@@ -69,4 +69,6 @@ public class OrderDTO {
 
     private LocalDateTime createTime;
     private LocalDateTime updateTime;
+    private Integer buyerHidden;
+    private Integer sellerHidden;
 }
