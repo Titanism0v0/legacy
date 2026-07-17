@@ -68,18 +68,8 @@ public class OrderController {
     }
 
     @PostMapping("/confirm-payment/{id}")
-    public Result<Void> confirmPayment(@PathVariable Long id,
-                                       @RequestBody(required = false) Map<String, Object> params,
-                                       HttpServletRequest request) {
-        try {
-            Long paymentProofAssetId = readLong(params == null ? null : params.get("paymentProofAssetId"));
-            Long userId = (Long) request.getAttribute("userId");
-            String role = (String) request.getAttribute("role");
-            paymentService.confirmPayment(id, paymentProofAssetId, userId, role);
-            return Result.success();
-        } catch (Exception e) {
-            return com.overseas.purchase.common.PublicErrorResponse.from("请求处理失败，请稍后重试", e);
-        }
+    public Result<Void> confirmPayment(@PathVariable Long id) {
+        return Result.error(410, "Manual payment proof is no longer supported");
     }
 
     @PostMapping("/audit")
@@ -279,17 +269,6 @@ public class OrderController {
             return false;
         }
         return userId.equals(order.getBuyerId()) || userId.equals(order.getSellerId());
-    }
-
-    private Long readLong(Object value) {
-        if (value == null) {
-            return null;
-        }
-        try {
-            return Long.valueOf(String.valueOf(value));
-        } catch (NumberFormatException e) {
-            return null;
-        }
     }
 
     @DeleteMapping("/batch")

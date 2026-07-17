@@ -1,16 +1,15 @@
 package com.overseas.purchase.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.overseas.purchase.entity.Order;
 import com.overseas.purchase.entity.PaymentTxn;
 import com.overseas.purchase.mapper.OrderMapper;
 import com.overseas.purchase.mapper.PaymentTxnMapper;
-import com.overseas.purchase.mapper.UserMapper;
 import com.overseas.purchase.service.payment.PaymentProvider;
 import com.overseas.purchase.service.payment.PaymentProviderFactory;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Map;
 
@@ -96,30 +95,38 @@ class PaymentServiceGatewayValidationTest {
     }
 
     @Test
-    void manualPaymentBindsOwnedProofAssetInsteadOfPersistingPublicUrl() {
+    void historicalManualPaymentIsReadOnlyAndNeverCallsProvider() {
         Fixtures fixtures = new Fixtures();
-        fixtures.order.setStatus("PAYMENT_PROCESSING");
         fixtures.txn.setChannel("LEGACY_QR");
         fixtures.txn.setStatus("AWAIT_BUYER_TRANSFER");
+        when(fixtures.paymentTxnMapper.selectList(any())).thenReturn(Collections.singletonList(fixtures.txn));
 
-        fixtures.service.confirmPayment(10L, 333L, 20L, "USER");
+        Map<String, Object> result = fixtures.service.getPaymentStatus(10L, 20L, "USER");
 
-        verify(fixtures.privateUploadService).bindPaymentProof(333L, 20L, 10L);
-        verify(fixtures.orderService).markPaymentSubmitted(10L, "LEGACY_QR", "333");
+        assertThat(result.get("historical")).isEqualTo(true);
+        assertThat(result.get("privateEvidenceAvailable")).isEqualTo(false);
+        assertThat(result.get("paymentTip")).isEqualTo("Historical manual payment record");
+        verify(fixtures.paymentProviderFactory, never()).providerFor(any());
+    }
+
+    @Test
+    void paymentServiceNoLongerExposesManualProofConfirmation() {
+        boolean methodExists = Arrays.stream(PaymentService.class.getDeclaredMethods())
+                .anyMatch(method -> "confirmPayment".equals(method.getName()));
+
+        assertThat(methodExists).isFalse();
     }
 
     private static class Fixtures {
         private final OrderMapper orderMapper = mock(OrderMapper.class);
         private final PaymentTxnMapper paymentTxnMapper = mock(PaymentTxnMapper.class);
-        private final UserMapper userMapper = mock(UserMapper.class);
         private final OrderService orderService = mock(OrderService.class);
         private final PaymentProviderFactory paymentProviderFactory = mock(PaymentProviderFactory.class);
         private final PaymentProvider provider = mock(PaymentProvider.class);
-        private final PrivateUploadService privateUploadService = mock(PrivateUploadService.class);
         private final Order order = new Order();
         private final PaymentTxn txn = new PaymentTxn();
         private final PaymentService service = new PaymentService(
-                orderMapper, paymentTxnMapper, userMapper, orderService, paymentProviderFactory, new ObjectMapper(), privateUploadService);
+                orderMapper, paymentTxnMapper, orderService, paymentProviderFactory);
 
         private Fixtures() {
             order.setId(10L);
