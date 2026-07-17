@@ -49,7 +49,7 @@ public class PrivateUploadService {
             throw new IllegalArgumentException("Unsupported private upload type");
         }
 
-        String folder = PAYMENT_PROOF.equals(assetType) ? "private/payment-proof" : "private/kyc";
+        String folder = "private/kyc";
         String fileName = UUID.randomUUID().toString().replace("-", "") + "." + normalizedExtension;
         String relativePath = folder + "/" + fileName;
         Path destination = resolveRelativePath(relativePath);
@@ -96,27 +96,10 @@ public class PrivateUploadService {
         return asset;
     }
 
-    public UploadAsset requireBoundSellerPaymentQr(Long assetId, Long sellerId) {
-        UploadAsset asset = findActive(assetId);
-        if (asset == null || !KYC_PAYMENT_QR.equals(asset.getAssetType())
-                || !SELLER_KYC.equals(asset.getBoundType()) || !sellerId.equals(asset.getBoundId())) {
-            throw new RuntimeException("Seller payment QR code is not configured");
-        }
-        return asset;
-    }
-
     @Transactional(rollbackFor = Exception.class)
-    public void bindSellerKyc(Long identityAssetId, Long paymentQrAssetId, Long sellerId) {
+    public void bindSellerKycIdentity(Long identityAssetId, Long sellerId) {
         UploadAsset identity = requireOwnedUnbound(identityAssetId, sellerId, KYC_IDENTITY);
-        UploadAsset paymentQr = requireOwnedUnbound(paymentQrAssetId, sellerId, KYC_PAYMENT_QR);
         bind(identity, SELLER_KYC, sellerId);
-        bind(paymentQr, SELLER_KYC, sellerId);
-    }
-
-    @Transactional(rollbackFor = Exception.class)
-    public void bindPaymentProof(Long assetId, Long buyerId, Long orderId) {
-        UploadAsset proof = requireOwnedUnbound(assetId, buyerId, PAYMENT_PROOF);
-        bind(proof, ORDER, orderId);
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -144,13 +127,7 @@ public class PrivateUploadService {
     }
 
     public boolean canRead(UploadAsset asset, Long userId, String role, Long orderId) {
-        if (canRead(asset, userId, role)) {
-            return true;
-        }
-        return KYC_PAYMENT_QR.equals(asset == null ? null : asset.getAssetType())
-                && SELLER_KYC.equals(asset.getBoundType())
-                && orderId != null
-                && canReadSellerPaymentQrForOrder(asset, userId, orderId);
+        return canRead(asset, userId, role);
     }
 
     public Path resolveFile(UploadAsset asset) {
@@ -174,15 +151,6 @@ public class PrivateUploadService {
         }
     }
 
-    private boolean canReadSellerPaymentQrForOrder(UploadAsset asset, Long userId, Long orderId) {
-        Order order = orderMapper.selectById(orderId);
-        return order != null && Integer.valueOf(0).equals(order.getDeleted())
-                && asset.getBoundId().equals(order.getSellerId())
-                && userId.equals(order.getBuyerId())
-                && ("PENDING_PAYMENT".equals(order.getStatus())
-                || "PAYMENT_PROCESSING".equals(order.getStatus()));
-    }
-
     private boolean hasOrderAccess(Long orderId, Long userId) {
         if (orderId == null) {
             return false;
@@ -202,8 +170,6 @@ public class PrivateUploadService {
     }
 
     private boolean isKnownType(String assetType) {
-        return KYC_IDENTITY.equals(assetType)
-                || KYC_PAYMENT_QR.equals(assetType)
-                || PAYMENT_PROOF.equals(assetType);
+        return KYC_IDENTITY.equals(assetType);
     }
 }

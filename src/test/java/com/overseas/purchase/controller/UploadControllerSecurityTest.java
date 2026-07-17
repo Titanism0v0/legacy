@@ -156,6 +156,31 @@ class UploadControllerSecurityTest {
                 org.mockito.ArgumentMatchers.eq("png"));
     }
 
+    @Test
+    void sellerPaymentQrUploadIsRetired() throws Exception {
+        MockMultipartFile file = new MockMultipartFile("file", "safe.png", "image/png", pngBytes());
+
+        mockMvc.perform(multipart("/upload/kyc")
+                        .file(file)
+                        .param("assetType", "KYC_PAYMENT_QR")
+                        .requestAttr("userId", 10L))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(410))
+                .andExpect(jsonPath("$.message").value("This private asset type is no longer accepted"));
+    }
+
+    @Test
+    void paymentProofUploadIsRetired() throws Exception {
+        MockMultipartFile file = new MockMultipartFile("file", "safe.png", "image/png", pngBytes());
+
+        mockMvc.perform(multipart("/upload/payment-proof")
+                        .file(file)
+                        .requestAttr("userId", 10L))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(410))
+                .andExpect(jsonPath("$.message").value("This private asset type is no longer accepted"));
+    }
+
     private void assertUploadDirectoryEmpty() throws Exception {
         if (!Files.exists(uploadDir)) {
             return;

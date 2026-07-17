@@ -50,7 +50,7 @@ class PrivateUploadServiceTest {
     }
 
     @Test
-    void buyerCanReadSellerPaymentQrOnlyForTheirAuthorizedOrder() {
+    void buyerCannotReadHistoricalSellerPaymentQrThroughAnOrder() {
         Order order = new Order();
         order.setId(88L);
         order.setBuyerId(20L);
@@ -60,7 +60,7 @@ class PrivateUploadServiceTest {
         PrivateUploadService service = serviceWithOrder(order);
         UploadAsset qr = asset(PrivateUploadService.KYC_PAYMENT_QR, 30L, PrivateUploadService.SELLER_KYC, 30L);
 
-        assertThat(service.canRead(qr, 20L, "USER", 88L)).isTrue();
+        assertThat(service.canRead(qr, 20L, "USER", 88L)).isFalse();
         assertThat(service.canRead(qr, 99L, "USER", 88L)).isFalse();
     }
 
@@ -84,9 +84,9 @@ class PrivateUploadServiceTest {
         doThrow(new RuntimeException("database unavailable")).when(assetMapper).insert(any(UploadAsset.class));
         PrivateUploadService service = new PrivateUploadService(assetMapper, mock(OrderMapper.class));
         ReflectionTestUtils.setField(service, "uploadDir", uploadDir.toString());
-        MockMultipartFile file = new MockMultipartFile("file", "proof.png", "image/png", new byte[] {1, 2, 3});
+        MockMultipartFile file = new MockMultipartFile("file", "identity.png", "image/png", new byte[] {1, 2, 3});
 
-        assertThatThrownBy(() -> service.savePrivate(file, 20L, PrivateUploadService.PAYMENT_PROOF, "png"))
+        assertThatThrownBy(() -> service.savePrivate(file, 20L, PrivateUploadService.KYC_IDENTITY, "png"))
                 .isInstanceOf(RuntimeException.class)
                 .hasMessage("database unavailable");
 
@@ -94,16 +94,21 @@ class PrivateUploadServiceTest {
     }
 
     @Test
-    void bindingFailsWhenAnotherRequestAlreadyBoundTheSamePaymentProof() {
-        UploadAssetMapper assetMapper = mock(UploadAssetMapper.class);
-        UploadAsset proof = asset(PrivateUploadService.PAYMENT_PROOF, 20L, null, null);
-        proof.setId(91L);
-        when(assetMapper.selectById(91L)).thenReturn(proof);
-        PrivateUploadService service = new PrivateUploadService(assetMapper, mock(OrderMapper.class));
+    void retiredPrivateAssetTypesAreRejectedBeforeWriting(@TempDir Path uploadDir) throws Exception {
+        PrivateUploadService service = new PrivateUploadService(mock(UploadAssetMapper.class), mock(OrderMapper.class));
+        ReflectionTestUtils.setField(service, "uploadDir", uploadDir.toString());
+        MockMultipartFile file = new MockMultipartFile("file", "retired.png", "image/png", new byte[] {1, 2, 3});
 
-        assertThatThrownBy(() -> service.bindPaymentProof(91L, 20L, 88L))
-                .isInstanceOf(RuntimeException.class)
-                .hasMessageContaining("already bound");
+        assertThatThrownBy(() -> service.savePrivate(
+                file, 20L, PrivateUploadService.KYC_PAYMENT_QR, "png"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Invalid private upload request");
+        assertThatThrownBy(() -> service.savePrivate(
+                file, 20L, PrivateUploadService.PAYMENT_PROOF, "png"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Invalid private upload request");
+
+        assertThat(Files.walk(uploadDir).filter(Files::isRegularFile)).isEmpty();
     }
 
     private static PrivateUploadService serviceWithOrder(Order order) {
