@@ -37,7 +37,7 @@
           </el-button>
 
           <el-select
-            v-model="currentCurrency"
+            :value="currentCurrency"
             placeholder="选择币种"
             size="small"
             class="currency-select"
@@ -87,10 +87,9 @@ export default {
   data() {
     return {
       currencies,
-      currentCurrency: this.$store.state.currency || 'CNH',
       isDarkMode: localStorage.getItem('theme') !== 'light',
-      _chatPollTimer: null,
-      _onSocketMessage: null
+      chatPollTimer: null,
+      onSocketMessage: null
     }
   },
   computed: {
@@ -120,9 +119,6 @@ export default {
     showChatNav(val) {
       if (val) this.setupChatUnread()
       else this.teardownChatUnread()
-    },
-    '$store.state.currency'(v) {
-      this.currentCurrency = v
     }
   },
   mounted() {
@@ -162,12 +158,12 @@ export default {
       }
     },
     setupChatUnread() {
-      if (!this.showChatNav || this._onSocketMessage) {
+      if (!this.showChatNav || this.onSocketMessage) {
         return
       }
       this.$store.dispatch('refreshChatUnread').catch(() => {})
       connect()
-      this._onSocketMessage = (msg) => {
+      this.onSocketMessage = (msg) => {
         const uid = this.user && this.user.id
         if (!msg || !uid) return
         if (msg.type === 'CHAT' && Number(msg.toUserId) === Number(uid)) {
@@ -178,19 +174,19 @@ export default {
           this.handleOrderStatusNotice(msg.payload || {})
         }
       }
-      onMessage(this._onSocketMessage)
-      this._chatPollTimer = setInterval(() => {
+      onMessage(this.onSocketMessage)
+      this.chatPollTimer = setInterval(() => {
         this.$store.dispatch('refreshChatUnread').catch(() => {})
       }, 60000)
     },
     teardownChatUnread() {
-      if (this._onSocketMessage) {
-        offMessage(this._onSocketMessage)
-        this._onSocketMessage = null
+      if (this.onSocketMessage) {
+        offMessage(this.onSocketMessage)
+        this.onSocketMessage = null
       }
-      if (this._chatPollTimer) {
-        clearInterval(this._chatPollTimer)
-        this._chatPollTimer = null
+      if (this.chatPollTimer) {
+        clearInterval(this.chatPollTimer)
+        this.chatPollTimer = null
       }
       disconnect()
     },

@@ -1,6 +1,7 @@
 package com.overseas.purchase.interceptor;
 
 import com.overseas.purchase.common.JwtUtil;
+import com.overseas.purchase.mapper.UserMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -10,7 +11,7 @@ import static org.mockito.Mockito.mock;
 
 class AuthInterceptorPaymentNotifyTest {
 
-    private final AuthInterceptor authInterceptor = new AuthInterceptor(mock(JwtUtil.class));
+    private final AuthInterceptor authInterceptor = new AuthInterceptor(mock(JwtUtil.class), mock(UserMapper.class));
 
     @Test
     void unauthenticatedAlipayNotifyIsPublicForGatewayCallback() {

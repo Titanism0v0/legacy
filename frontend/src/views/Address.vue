@@ -61,7 +61,7 @@
 import { addressApi } from '../api'
 
 export default {
-  name: 'Address',
+  name: 'AddressBook',
   data() {
     return {
       addressList: [],

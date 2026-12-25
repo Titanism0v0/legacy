@@ -32,6 +32,8 @@ yarn-error.log*
 frontend/dist/
 frontend/.env.local
 frontend/.env.*.local
+frontend/test-results/
+frontend/playwright-report/
 
 # Logs
 logs/
@@ -48,11 +50,13 @@ uploads/
 # Codex / local automation artifacts
 .playwright-mcp/
 .superpowers/
+.worktrees/
 codex_tmp_video/
 codex_tmp_video2/
 
 # Secrets
 keys/
+deploy/nginx/tls/
 *.pem
 *.key
 *_private_key.txt

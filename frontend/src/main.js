@@ -2,20 +2,80 @@
 import App from './App.vue'
 import router from './router'
 import store from './store'
-import ElementUI from 'element-ui'
-import 'element-ui/lib/theme-chalk/index.css'
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Carousel,
+  CarouselItem,
+  Checkbox,
+  Col,
+  Collapse,
+  CollapseItem,
+  Descriptions,
+  DescriptionsItem,
+  Dialog,
+  Dropdown,
+  DropdownItem,
+  DropdownMenu,
+  Empty,
+  Form,
+  FormItem,
+  Header,
+  Input,
+  InputNumber,
+  Link,
+  Loading,
+  Main,
+  Menu,
+  MenuItem,
+  MessageBox,
+  Notification,
+  Option,
+  Pagination,
+  Radio,
+  RadioButton,
+  RadioGroup,
+  Rate,
+  Row,
+  Scrollbar,
+  Select,
+  Switch,
+  TabPane,
+  Table,
+  TableColumn,
+  Tabs,
+  Tag,
+  Timeline,
+  TimelineItem,
+  Upload
+} from 'element-ui'
 import './assets/css/common.css'
 import Message from './utils/message' // 引入封装后的 Message
 import currencyMixin from './mixins/currencyMixin'
 
 Vue.config.productionTip = false
 
-Vue.use(ElementUI)
+const elementComponents = [
+  Alert, Badge, Button, Card, Carousel, CarouselItem, Checkbox, Col, Collapse,
+  CollapseItem, Descriptions, DescriptionsItem, Dialog, Dropdown, DropdownItem,
+  DropdownMenu, Empty, Form, FormItem, Header, Input, InputNumber, Link, Main,
+  Menu, MenuItem, Option, Pagination, Radio, RadioButton, RadioGroup, Rate, Row,
+  Scrollbar, Select, Switch, TabPane, Table, TableColumn, Tabs, Tag, Timeline,
+  TimelineItem, Upload
+]
+elementComponents.forEach(component => Vue.component(component.name, component))
+Vue.use(Loading.directive)
 Vue.mixin(currencyMixin)
 
-// 替换默认的 Message
 Vue.prototype.$message = Message
-ElementUI.Message = Message
+Vue.prototype.$msgbox = MessageBox
+Vue.prototype.$alert = MessageBox.alert
+Vue.prototype.$confirm = MessageBox.confirm
+Vue.prototype.$prompt = MessageBox.prompt
+Vue.prototype.$notify = Notification
+Vue.prototype.$loading = Loading.service
 
 const savedTheme = localStorage.getItem('theme')
 const theme = savedTheme === 'light' ? 'light' : 'dark'

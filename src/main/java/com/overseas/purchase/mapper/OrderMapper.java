@@ -29,7 +29,8 @@ public interface OrderMapper extends BaseMapper<Order> {
      */
     List<OrderDTO> selectOrderList(@Param("buyerId") Long buyerId,
                                    @Param("sellerId") Long sellerId,
-                                   @Param("status") String status);
+                                   @Param("status") String status,
+                                   @Param("viewerRole") String viewerRole);
     
     /**
      * 根据ID查询订单详情

@@ -64,6 +64,8 @@
 
         <result column="create_time" property="createTime"/>
         <result column="update_time" property="updateTime"/>
+        <result column="buyer_hidden" property="buyerHidden"/>
+        <result column="seller_hidden" property="sellerHidden"/>
     </resultMap>
 
     <sql id="OrderColumns">
@@ -117,7 +119,9 @@
         o.refund_amount,
         o.refund_time,
         o.create_time,
-        o.update_time
+        o.update_time,
+        o.buyer_hidden,
+        o.seller_hidden
     </sql>
 
     <select id="selectOrderList" resultMap="OrderDTOMap">
@@ -137,6 +141,12 @@
         </if>
         <if test="status != null and status != ''">
             AND o.status = #{status}
+        </if>
+        <if test="viewerRole == 'BUYER' or viewerRole == 'USER'">
+            AND o.buyer_hidden = 0
+        </if>
+        <if test="viewerRole == 'SELLER'">
+            AND o.seller_hidden = 0
         </if>
         ORDER BY o.create_time DESC
     </select>

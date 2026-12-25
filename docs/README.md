@@ -94,7 +94,7 @@
 - `address` - 收货地址表
 - `order` - 订单表
 
-详细表结构请参考 `src/main/resources/db/schema.sql`
+详细表结构及演进请参考 `src/main/resources/db/migration/`；`schema.sql` 仅保留为历史重建参考，应用不会自动执行它。
 
 ## 快速开始
 
@@ -111,10 +111,8 @@
 CREATE DATABASE overseas_purchase CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 ```
 
-2. 导入数据库脚本
-```bash
-mysql -u root -p overseas_purchase < src/main/resources/db/schema.sql
-```
+2. 启动后端
+后端会通过 Flyway 自动创建并校验数据库结构。请设置 `DB_URL`、`DB_USERNAME`、`DB_PASSWORD` 与长度不少于 64 字节的 `JWT_SECRET`，不要手工导入历史 `schema.sql`。
 
 3. 修改数据库配置
 编辑 `src/main/resources/application.yml`，修改数据库连接信息：

@@ -8,6 +8,7 @@ SET character_set_results = utf8mb4;
 
 -- 强制清理旧数据（避免乱码残留）
 DROP TABLE IF EXISTS `after_sales_order`;
+DROP TABLE IF EXISTS `upload_asset`;
 DROP TABLE IF EXISTS `order`;
 DROP TABLE IF EXISTS `cart`;
 DROP TABLE IF EXISTS `product`;
@@ -182,6 +183,8 @@ CREATE TABLE IF NOT EXISTS `order` (
   `payment_time` DATETIME COMMENT '支付时间',
   `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `buyer_hidden` TINYINT NOT NULL DEFAULT 0 COMMENT '是否从买家视图隐藏：0-否，1-是',
+  `seller_hidden` TINYINT NOT NULL DEFAULT 0 COMMENT '是否从卖家视图隐藏：0-否，1-是',
   `deleted` TINYINT NOT NULL DEFAULT 0 COMMENT '逻辑删除：0-未删除，1-已删除',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_order_no` (`order_no`),
@@ -189,6 +192,62 @@ CREATE TABLE IF NOT EXISTS `order` (
   KEY `idx_seller_id` (`seller_id`),
   KEY `idx_status` (`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='订单表';
+
+-- 私有上传资产：KYC 与付款凭证仅通过鉴权接口读取，不映射到 /upload/** 静态目录。
+CREATE TABLE IF NOT EXISTS `upload_asset` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `owner_user_id` BIGINT NOT NULL,
+  `asset_type` VARCHAR(32) NOT NULL,
+  `relative_path` VARCHAR(255) NOT NULL,
+  `bound_type` VARCHAR(32) NULL,
+  `bound_id` BIGINT NULL,
+  `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `deleted` TINYINT NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_relative_path` (`relative_path`),
+  KEY `idx_owner_type` (`owner_user_id`, `asset_type`),
+  KEY `idx_bound` (`bound_type`, `bound_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='私有上传资产';
+
+CREATE TABLE IF NOT EXISTS `payment_txn` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `order_id` BIGINT NOT NULL,
+  `channel` VARCHAR(32) NOT NULL,
+  `out_trade_no` VARCHAR(64) NOT NULL,
+  `gateway_trade_no` VARCHAR(64) NULL,
+  `amount` DECIMAL(10,2) NOT NULL,
+  `currency` VARCHAR(10) NOT NULL DEFAULT 'CNY',
+  `status` VARCHAR(32) NOT NULL,
+  `qr_code_url` VARCHAR(2048) NULL,
+  `expire_time` DATETIME NULL,
+  `notify_raw` TEXT NULL,
+  `notify_time` DATETIME NULL,
+  `refund_status` VARCHAR(32) NULL,
+  `admin_remark` VARCHAR(500) NULL,
+  `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `deleted` TINYINT NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_out_trade_no` (`out_trade_no`),
+  KEY `idx_order_id` (`order_id`),
+  KEY `idx_status` (`status`),
+  KEY `idx_notify_time` (`notify_time`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='支付流水';
+
+CREATE TABLE IF NOT EXISTS `payment_txn_admin_audit` (
+  `id` BIGINT NOT NULL AUTO_INCREMENT,
+  `payment_txn_id` BIGINT NOT NULL,
+  `order_id` BIGINT NOT NULL,
+  `admin_user_id` BIGINT NOT NULL,
+  `action` VARCHAR(32) NOT NULL,
+  `before_json` VARCHAR(2000) NOT NULL,
+  `after_json` VARCHAR(2000) NOT NULL,
+  `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_payment_txn_id` (`payment_txn_id`),
+  KEY `idx_order_id` (`order_id`),
+  KEY `idx_admin_user_id` (`admin_user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='管理员支付调整审计';
 
 -- 7) 售后申请表
 CREATE TABLE IF NOT EXISTS `after_sales_order` (
@@ -225,10 +284,6 @@ CREATE TABLE IF NOT EXISTS `security_question` (
   `deleted` TINYINT NOT NULL DEFAULT 0 COMMENT '逻辑删除：0-未删除，1-已删除',
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='密保问题表';
-
--- 初始化管理员账号（密码：admin123，MD5）
-INSERT IGNORE INTO `user` (`id`, `username`, `password`, `nickname`, `role`, `status`, `avatar`) 
-VALUES (1, 'admin', '0192023a7bbd73250516f069df18b500', '系统管理员', 'ADMIN', 1, 'https://cube.elemecdn.com/0/88/03b0d39583f48206768a7534e55bcpng.png');
 
 -- 初始化商品分类（顶级）
 INSERT IGNORE INTO `category` (`id`, `name`, `description`, `sort_order`, `parent_id`) VALUES

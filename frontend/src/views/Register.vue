@@ -78,7 +78,7 @@ import { userApi, legalApi } from '../api'
 import { currencies } from '../utils/currency'
 
 export default {
-  name: 'Register',
+  name: 'RegisterPage',
   data() {
     const validateConfirmPassword = (rule, value, callback) => {
       if (value !== this.registerForm.password) {

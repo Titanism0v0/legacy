@@ -1,0 +1,15 @@
+-- Static replacement for the former startup seed. Existing non-zero values are
+-- preserved so a migration cannot overwrite an operator's category tax policy.
+UPDATE `category` SET
+  `cbec_enabled` = COALESCE(`cbec_enabled`, 1),
+  `import_vat_rate` = CASE WHEN `import_vat_rate` IS NULL OR `import_vat_rate` = 0 THEN 0.1300 ELSE `import_vat_rate` END,
+  `consumption_tax_rate` = COALESCE(`consumption_tax_rate`, 0.0000),
+  `general_tariff_rate` = CASE WHEN `general_tariff_rate` IS NULL OR `general_tariff_rate` = 0 THEN 0.1000 ELSE `general_tariff_rate` END,
+  `tax_rule_note` = COALESCE(`tax_rule_note`, '电子数码类按跨境零售进口优惠口径估算，限值内关税暂按0，主要计征进口增值税。')
+WHERE `id` = 1;
+
+UPDATE `category` SET `cbec_enabled` = COALESCE(`cbec_enabled`, 1), `import_vat_rate` = CASE WHEN `import_vat_rate` IS NULL OR `import_vat_rate` = 0 THEN 0.1300 ELSE `import_vat_rate` END, `consumption_tax_rate` = COALESCE(`consumption_tax_rate`, 0.1500), `general_tariff_rate` = CASE WHEN `general_tariff_rate` IS NULL OR `general_tariff_rate` = 0 THEN 0.0500 ELSE `general_tariff_rate` END, `tax_rule_note` = COALESCE(`tax_rule_note`, '美妆个护类按跨境零售进口优惠口径估算，部分商品可能涉及消费税，最终以海关审核税则为准。') WHERE `id` = 2;
+UPDATE `category` SET `cbec_enabled` = COALESCE(`cbec_enabled`, 1), `import_vat_rate` = CASE WHEN `import_vat_rate` IS NULL OR `import_vat_rate` = 0 THEN 0.1300 ELSE `import_vat_rate` END, `consumption_tax_rate` = COALESCE(`consumption_tax_rate`, 0.0000), `general_tariff_rate` = CASE WHEN `general_tariff_rate` IS NULL OR `general_tariff_rate` = 0 THEN 0.1600 ELSE `general_tariff_rate` END, `tax_rule_note` = COALESCE(`tax_rule_note`, '服饰鞋帽类按跨境零售进口优惠口径估算，限值内关税暂按0，超限值时按一般贸易估算。') WHERE `id` = 3;
+UPDATE `category` SET `cbec_enabled` = COALESCE(`cbec_enabled`, 1), `import_vat_rate` = CASE WHEN `import_vat_rate` IS NULL OR `import_vat_rate` = 0 THEN 0.0900 ELSE `import_vat_rate` END, `consumption_tax_rate` = COALESCE(`consumption_tax_rate`, 0.0000), `general_tariff_rate` = CASE WHEN `general_tariff_rate` IS NULL OR `general_tariff_rate` = 0 THEN 0.1200 ELSE `general_tariff_rate` END, `tax_rule_note` = COALESCE(`tax_rule_note`, '食品保健类按跨境零售进口优惠口径估算，适用较低进口增值税率，最终以监管审核为准。') WHERE `id` = 4;
+UPDATE `category` SET `cbec_enabled` = COALESCE(`cbec_enabled`, 1), `import_vat_rate` = CASE WHEN `import_vat_rate` IS NULL OR `import_vat_rate` = 0 THEN 0.1300 ELSE `import_vat_rate` END, `consumption_tax_rate` = COALESCE(`consumption_tax_rate`, 0.0000), `general_tariff_rate` = CASE WHEN `general_tariff_rate` IS NULL OR `general_tariff_rate` = 0 THEN 0.1000 ELSE `general_tariff_rate` END, `tax_rule_note` = COALESCE(`tax_rule_note`, '母婴用品类按跨境零售进口优惠口径估算，限值内关税暂按0，税费为预估值。') WHERE `id` = 5;
+UPDATE `category` SET `cbec_enabled` = COALESCE(`cbec_enabled`, 1), `import_vat_rate` = CASE WHEN `import_vat_rate` IS NULL OR `import_vat_rate` = 0 THEN 0.1300 ELSE `import_vat_rate` END, `consumption_tax_rate` = COALESCE(`consumption_tax_rate`, 0.0000), `general_tariff_rate` = CASE WHEN `general_tariff_rate` IS NULL OR `general_tariff_rate` = 0 THEN 0.1500 ELSE `general_tariff_rate` END, `tax_rule_note` = COALESCE(`tax_rule_note`, '其他类商品按跨境零售进口优惠口径估算；若不适用跨境清单或超限值，则按一般贸易估算。') WHERE `id` = 6;

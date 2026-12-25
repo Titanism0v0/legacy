@@ -147,7 +147,7 @@ public class AfterSalesController {
         try {
             String role = (String) request.getAttribute("role");
             if (!"ADMIN".equals(role)) {
-                return Result.error(403, "Forbidden");
+                return Result.error(403, "无权限");
             }
             Long id = Long.valueOf(params.get("id").toString());
             String responsibility = params.get("responsibility") == null ? null : String.valueOf(params.get("responsibility"));

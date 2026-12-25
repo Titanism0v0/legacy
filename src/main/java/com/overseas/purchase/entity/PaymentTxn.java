@@ -28,6 +28,7 @@ public class PaymentTxn {
     private String notifyRaw;
     private LocalDateTime notifyTime;
     private String refundStatus;
+    private String adminRemark;
     private LocalDateTime createTime;
     private LocalDateTime updateTime;
 

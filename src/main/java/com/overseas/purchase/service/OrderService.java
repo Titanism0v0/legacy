@@ -332,8 +332,8 @@ public class OrderService {
         orderMapper.updateById(order);
     }
 
-    public List<OrderDTO> getOrderList(Long buyerId, Long sellerId, String status) {
-        return orderMapper.selectOrderList(buyerId, sellerId, status);
+    public List<OrderDTO> getOrderList(Long buyerId, Long sellerId, String status, String viewerRole) {
+        return orderMapper.selectOrderList(buyerId, sellerId, status, viewerRole);
     }
 
     public OrderDTO getOrderById(Long id) {
@@ -357,8 +357,37 @@ public class OrderService {
         return result;
     }
 
-    public void deleteOrder(Long id) {
-        orderMapper.deleteById(id);
+    public boolean canActorSee(OrderDTO order, Long userId, String role) {
+        if (order == null) {
+            return false;
+        }
+        return canActorSee(order.getBuyerId(), order.getSellerId(), order.getBuyerHidden(),
+                order.getSellerHidden(), userId, role);
+    }
+
+    public boolean canActorSee(Order order, Long userId, String role) {
+        if (order == null || Integer.valueOf(1).equals(order.getDeleted())) {
+            return false;
+        }
+        return canActorSee(order.getBuyerId(), order.getSellerId(), order.getBuyerHidden(),
+                order.getSellerHidden(), userId, role);
+    }
+
+    @Transactional
+    public void hideOrderForActor(Long orderId, Long userId, String role) {
+        Order order = requireActiveOrder(orderId);
+        if ("ADMIN".equals(role)) {
+            throw new RuntimeException("Administrators cannot hide financial orders");
+        }
+        if ("SELLER".equals(role) && userId != null && userId.equals(order.getSellerId())) {
+            order.setSellerHidden(1);
+        } else if (("BUYER".equals(role) || "USER".equals(role))
+                && userId != null && userId.equals(order.getBuyerId())) {
+            order.setBuyerHidden(1);
+        } else {
+            throw new RuntimeException("No permission");
+        }
+        orderMapper.updateById(order);
     }
 
     public void updateRefundSnapshot(Long orderId, String refundStatus, BigDecimal refundAmount) {
@@ -370,6 +399,31 @@ public class OrderService {
         order.setRefundAmount(refundAmount);
         order.setRefundTime(LocalDateTime.now());
         orderMapper.updateById(order);
+    }
+
+    private boolean canActorSee(Long buyerId, Long sellerId, Integer buyerHidden, Integer sellerHidden,
+                                Long userId, String role) {
+        if ("ADMIN".equals(role)) {
+            return true;
+        }
+        if (userId == null) {
+            return false;
+        }
+        if (("BUYER".equals(role) || "USER".equals(role)) && userId.equals(buyerId)) {
+            return !Integer.valueOf(1).equals(buyerHidden);
+        }
+        if ("SELLER".equals(role) && userId.equals(sellerId)) {
+            return !Integer.valueOf(1).equals(sellerHidden);
+        }
+        return false;
+    }
+
+    private Order requireActiveOrder(Long orderId) {
+        Order order = orderMapper.selectById(orderId);
+        if (order == null || Integer.valueOf(1).equals(order.getDeleted())) {
+            throw new RuntimeException("Order does not exist");
+        }
+        return order;
     }
 
     private String generateOrderNo() {

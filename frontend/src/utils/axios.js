@@ -20,6 +20,9 @@ service.interceptors.request.use(
 
 service.interceptors.response.use(
   (response) => {
+    if (response.config && response.config.responseType === 'blob') {
+      return response
+    }
     const res = response.data
     if (res.code === 200) {
       return res
@@ -41,4 +44,3 @@ service.interceptors.response.use(
 )
 
 export default service
-

@@ -105,6 +105,8 @@ class UserServiceProfileUpdateTest {
                 mock(AddressMapper.class),
                 mock(com.overseas.purchase.common.JwtUtil.class),
                 mock(LegalService.class),
-                mock(AdminAuditModerationService.class));
+                mock(AdminAuditModerationService.class),
+                mock(PasswordHashService.class),
+                mock(PrivateUploadService.class));
     }
 }

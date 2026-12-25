@@ -2,6 +2,7 @@ package com.overseas.purchase.config;
 
 import com.overseas.purchase.common.JwtUtil;
 import com.overseas.purchase.interceptor.AuthInterceptor;
+import com.overseas.purchase.mapper.UserMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistration;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
@@ -17,14 +18,14 @@ class WebConfigSecurityEndpointTest {
     @Test
     void passwordContactResetIsNotExcludedButPaymentNotificationsAre() throws Exception {
         InterceptorRegistry registry = new InterceptorRegistry();
-        WebConfig webConfig = new WebConfig(new AuthInterceptor(mock(JwtUtil.class)));
+        WebConfig webConfig = new WebConfig(new AuthInterceptor(mock(JwtUtil.class), mock(UserMapper.class)));
 
         webConfig.addInterceptors(registry);
 
         List<String> excludePatterns = excludePatterns(registrations(registry).get(0));
         assertThat(excludePatterns)
                 .doesNotContain("/user/reset-password-by-contact")
-                .contains("/payment/notify/wechat", "/payment/notify/alipay");
+                .contains("/payment/notify/wechat", "/payment/notify/alipay", "/actuator/health/**");
     }
 
     @SuppressWarnings("unchecked")

@@ -12,8 +12,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup;
 
@@ -59,5 +61,22 @@ class UserControllerSecurityTest {
                         .contentType("application/json")
                         .content("{}"))
                 .andExpect(status().is4xxClientError());
+    }
+
+    @Test
+    void kycSubmissionRejectsRetiredPaymentQrField() throws Exception {
+        UserService userService = mock(UserService.class);
+        MockMvc mockMvc = standaloneSetup(new UserController(userService)).build();
+
+        mockMvc.perform(post("/user/kyc/submit")
+                        .requestAttr("userId", 10L)
+                        .requestAttr("role", "SELLER")
+                        .contentType("application/json")
+                        .content("{\"identityAssetId\":101,\"paymentQrAssetId\":102,\"sourceDescription\":\"verified\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(410))
+                .andExpect(jsonPath("$.message").value("该私有文件类型已停止接收"));
+
+        verifyNoInteractions(userService);
     }
 }

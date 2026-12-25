@@ -32,7 +32,7 @@
 import { userApi } from '../api'
 
 export default {
-  name: 'Login',
+  name: 'LoginPage',
   data() {
     return {
       loginForm: {

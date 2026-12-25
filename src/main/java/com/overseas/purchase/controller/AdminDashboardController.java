@@ -23,7 +23,7 @@ public class AdminDashboardController {
                                                          HttpServletRequest request) {
         String role = (String) request.getAttribute("role");
         if (!"ADMIN".equals(role)) {
-            return Result.error(403, "Forbidden");
+            return Result.error(403, "无权限");
         }
         return Result.success(adminDashboardService.getOverview(days));
     }

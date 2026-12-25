@@ -143,8 +143,7 @@ export default {
             avatar: first.sellerAvatar
           }
         }
-      } catch (error) {
-        console.error(error)
+      } catch {
         this.$message.error('加载商品失败')
       } finally {
         this.loading = false
@@ -165,8 +164,7 @@ export default {
         const res = await sellerReviewApi.getList(Number(this.sellerId))
         const list = (res && res.data) ? res.data : (Array.isArray(res) ? res : [])
         this.reviewList = Array.isArray(list) ? list : []
-      } catch (e) {
-        console.error(e)
+      } catch {
         this.reviewList = []
       } finally {
         this.reviewsLoading = false
@@ -212,7 +210,9 @@ export default {
         try {
           const parsed = typeof p.images === 'string' ? JSON.parse(p.images) : p.images
           if (Array.isArray(parsed) && parsed.length > 0) return parsed[0]
-        } catch (e) {}
+        } catch (e) {
+          // Legacy image payloads may not be JSON; use the original field below.
+        }
         if (typeof p.images === 'string' && p.images.includes(',')) return p.images.split(',')[0]
         return p.images
       }
