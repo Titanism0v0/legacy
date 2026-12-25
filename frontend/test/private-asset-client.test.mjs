@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { readFile } from 'node:fs/promises'
+import { readFile, readdir } from 'node:fs/promises'
 import vm from 'node:vm'
 
 async function loadResponseSuccessHandler() {
@@ -96,44 +96,27 @@ test('main layout reads currency from the global mixin without redefining it in 
   assert.doesNotMatch(source, /currentCurrency:\s*this\.\$store\.state\.currency/)
 })
 
-test('admin order detail reads payment proof as a revocable blob URL', async () => {
-  const requests = []
-  const revoked = []
-  const proofBlob = { type: 'image/png' }
-  const component = await loadVueComponentOptions('../src/views/admin/OrderManage.vue', {
-    axios: {
-      async get(path, config) {
-        requests.push({ path, config })
-        return { data: proofBlob }
-      }
-    },
-    URL: {
-      createObjectURL(blob) {
-        assert.equal(blob, proofBlob)
-        return 'blob:payment-proof'
-      },
-      revokeObjectURL(url) {
-        revoked.push(url)
-      }
-    }
-  })
-  const context = {
-    ...component.data(),
-    currentOrder: { id: 7, paymentProof: '42' },
-    $message: { error() {} }
+test('retired fixed QR and payment proof controls are absent while dynamic polling remains', async () => {
+  const sources = {}
+  for (const [name, path] of Object.entries({
+    orders: '../src/views/Orders.vue',
+    payment: '../src/views/Payment.vue',
+    profile: '../src/views/UserProfile.vue',
+    adminUsers: '../src/views/admin/UserManage.vue',
+    adminOrders: '../src/views/admin/OrderManage.vue',
+    api: '../src/api/index.js'
+  })) {
+    sources[name] = await readFile(new URL(path, import.meta.url), 'utf8')
   }
-  context.clearPaymentProofPreview = component.methods.clearPaymentProofPreview.bind(context)
 
-  await component.methods.previewPaymentProof.call(context)
-
-  assert.equal(requests.length, 1)
-  assert.equal(requests[0].path, '/private-file/42')
-  assert.equal(requests[0].config.responseType, 'blob')
-  assert.equal(context.paymentProofPreviewUrl, 'blob:payment-proof')
-
-  component.methods.clearPaymentProofPreview.call(context)
-  assert.deepEqual(revoked, ['blob:payment-proof'])
-  assert.equal(context.paymentProofPreviewUrl, '')
+  assert.doesNotMatch(sources.orders, /payment-proof|requiresPaymentProof|sellerPaymentQrAssetId|paymentProofAssetId/)
+  assert.doesNotMatch(sources.payment, /payment-proof|requiresPaymentProof|confirmPayment|paymentProofAssetId/)
+  assert.doesNotMatch(sources.profile, /KYC_PAYMENT_QR|paymentQrAssetId|收款码/)
+  assert.doesNotMatch(sources.adminUsers, /paymentQrPreviewUrl|paymentQrAssetId|查看收款码/)
+  assert.doesNotMatch(sources.adminOrders, /paymentProofPreviewUrl|previewPaymentProof|查看付款凭证/)
+  assert.doesNotMatch(sources.api, /confirmPayment|batchDeleteOrders/)
+  assert.match(sources.orders, /qrCodeImage/)
+  assert.match(sources.orders, /startPaymentPolling/)
 })
 
 test('release backup verifies its manifest from the backup directory', async () => {
@@ -144,4 +127,63 @@ test('release backup verifies its manifest from the backup directory', async () 
 
   assert.match(source, /\(cd "\$backup_root" && sha256sum -c manifest\.sha256\)/)
   assert.doesNotMatch(source, /^sha256sum -c "\$backup_root\/manifest\.sha256"$/m)
+})
+
+test('release backup enforces private permissions and verifies an optional mirror copy', async () => {
+  const source = await readFile(
+    new URL('../../deploy/scripts/create-release-backup.sh', import.meta.url),
+    'utf8'
+  )
+
+  assert.match(source, /^umask 077$/m)
+  assert.match(source, /assert_private_permissions/)
+  assert.match(source, /BACKUP_MIRROR_DIR/)
+  assert.match(source, /mirror_staging/)
+  assert.match(source, /sha256sum -c manifest\.sha256/)
+  assert.match(source, /trap cleanup_on_failure ERR INT TERM/)
+})
+
+test('production deployment is serialized and protected by an environment', async () => {
+  const source = await readFile(
+    new URL('../../.github/workflows/auto-deploy.yml', import.meta.url),
+    'utf8'
+  )
+
+  assert.match(source, /group: auto-deploy-main\s+cancel-in-progress: false/)
+  assert.match(source, /build-release:[\s\S]*?runs-on: ubuntu-latest/)
+  assert.match(source, /deploy-production:[\s\S]*?needs: build-release/)
+  assert.match(source, /environment:\s+name: production/)
+  assert.match(source, /Deploy summary: commit=%s release=%s target=%s backup=%s/)
+})
+
+test('production source and payment docs do not expose debug output or a public QR asset', async () => {
+  async function collectSources(directory) {
+    const entries = await readdir(directory, { withFileTypes: true })
+    const sources = []
+    for (const entry of entries) {
+      const path = new URL(`${entry.name}${entry.isDirectory() ? '/' : ''}`, directory)
+      if (entry.isDirectory()) {
+        sources.push(...await collectSources(path))
+      } else if (/\.(?:js|vue)$/.test(entry.name)) {
+        sources.push(path)
+      }
+    }
+    return sources
+  }
+
+  const sourceFiles = await collectSources(new URL('../src/', import.meta.url))
+  for (const file of sourceFiles) {
+    const source = await readFile(file, 'utf8')
+    assert.doesNotMatch(source, /\bconsole\.(?:log|warn|error|debug|info)\s*\(/, file.pathname)
+  }
+
+  const eslintConfig = await readFile(new URL('../.eslintrc.cjs', import.meta.url), 'utf8')
+  assert.match(eslintConfig, /'no-console':\s*process\.env\.NODE_ENV === 'production' \? 'error'/)
+  await assert.rejects(readFile(new URL('../../src/main/resources/static/qrcode.png', import.meta.url)))
+
+  for (const doc of ['../../docs/修复说明.md', '../../docs/收款码使用说明.md']) {
+    const content = await readFile(new URL(doc, import.meta.url), 'utf8')
+    assert.doesNotMatch(content, /(?:static|public)\/qrcode\.png|qrcode-image-path/)
+    assert.match(content, /\/api\/private-file\/\{assetId\}/)
+  }
 })

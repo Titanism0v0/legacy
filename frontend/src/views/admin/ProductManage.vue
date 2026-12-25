@@ -211,15 +211,10 @@ export default {
     },
     async restoreOnSale(id) {
       try {
-        console.log('恢复上架，商品ID:', id)
-        console.log('调用接口: /product/restore-on-sale/' + id)
-        const res = await productApi.restoreOnSale(id)
-        console.log('恢复上架响应:', res)
+        await productApi.restoreOnSale(id)
         this.$message.success('恢复上架成功')
         this.loadProducts()
       } catch (error) {
-        console.error('恢复上架失败:', error)
-        console.error('错误详情:', error.response)
         this.$message.error(error.message || error.response?.data?.message || '操作失败')
       }
     },

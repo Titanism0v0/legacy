@@ -154,9 +154,6 @@ export const orderApi = {
   getPaymentQRCode(id) {
     return axios.get(`/order/payment-qrcode/${id}`)
   },
-  confirmPayment(id, data) {
-    return axios.post(`/order/confirm-payment/${id}`, data || {})
-  },
   shipOrder(data) {
     return axios.post('/order/ship', data)
   },
@@ -174,9 +171,6 @@ export const orderApi = {
   },
   deleteOrder(id) {
     return axios.delete(`/order/${id}`)
-  },
-  batchDeleteOrders(ids) {
-    return axios.delete('/order/batch', { data: ids })
   },
   auditOrder(data) {
     return axios.post('/order/audit', data)
@@ -207,6 +201,15 @@ export const paymentApi = {
   },
   refund(orderId, data) {
     return axios.post(`/payment/refund/${orderId}`, data || {})
+  }
+}
+
+export const adminPaymentApi = {
+  getByOrder(orderId) {
+    return axios.get(`/admin/payments/orders/${orderId}`)
+  },
+  adjust(orderId, data) {
+    return axios.put(`/admin/payments/orders/${orderId}`, data)
   }
 }
 

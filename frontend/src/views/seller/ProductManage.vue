@@ -29,14 +29,14 @@
       <el-table-column prop="riskLevel" label="风控" width="90">
         <template slot-scope="scope">
           <el-tag size="mini" :type="scope.row.riskLevel === 'HIGH' ? 'danger' : (scope.row.riskLevel === 'MEDIUM' ? 'warning' : 'success')">
-            {{ scope.row.riskLevel || 'LOW' }}
+            {{ getRiskLevelText(scope.row.riskLevel || 'LOW') }}
           </el-tag>
         </template>
       </el-table-column>
       <el-table-column prop="auditStatus" label="审核状态" width="110">
         <template slot-scope="scope">
           <el-tag size="mini" :type="scope.row.auditStatus === 'APPROVED' ? 'success' : (scope.row.auditStatus === 'REJECTED' ? 'danger' : 'warning')">
-            {{ scope.row.auditStatus || 'PENDING' }}
+            {{ getAuditStatusText(scope.row.auditStatus || 'PENDING') }}
           </el-tag>
         </template>
       </el-table-column>
@@ -125,6 +125,7 @@
 <script>
 import { productApi, categoryApi, userApi } from '@/api'
 import currencyMixin from '@/mixins/currencyMixin'
+import { getAuditStatusText } from '@/utils/displayText'
 
 export default {
   name: 'ProductManage',
@@ -178,6 +179,10 @@ export default {
     this.initPageData()
   },
   methods: {
+    getAuditStatusText,
+    getRiskLevelText(level) {
+      return { LOW: '低风险', MEDIUM: '中风险', HIGH: '高风险' }[level] || '未知风险'
+    },
     async initPageData() {
       await this.refreshSellerInfo()
       await Promise.all([this.loadCategoryList(), this.loadProductList()])

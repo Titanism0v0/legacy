@@ -47,7 +47,7 @@
           <span v-else>{{ scope.row.trackingNumber || '-' }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="220" fixed="right">
+      <el-table-column label="操作" width="280" fixed="right">
         <template slot-scope="scope">
           <el-button type="text" size="small" @click="viewDetail(scope.row)">详情</el-button>
           <el-button type="text" size="small" @click="contactBuyer(scope.row)">联系买家</el-button>
@@ -67,6 +67,7 @@
           >
             推进履约
           </el-button>
+          <el-button type="text" size="small" class="danger-action" @click="deleteOrder(scope.row.id)">删除</el-button>
         </template>
       </el-table-column>
     </el-table>
@@ -81,7 +82,7 @@
           </div>
           <div class="info-row">
             <span>支付币种：{{ currentOrder.paymentCurrencySnapshot || 'CNY' }}</span>
-            <span>计税口径：{{ currentOrder.taxModeSnapshot === 'CBEC_PREFERENTIAL' ? '跨境零售进口优惠口径' : '一般贸易估算口径' }}</span>
+            <span>计税口径：{{ getTaxModeText(currentOrder.taxModeSnapshot) }}</span>
           </div>
         </div>
 
@@ -129,6 +130,7 @@
 
 <script>
 import { formatPriceDisplay } from '@/utils/currency'
+import { getOrderStatusText, getTaxModeText } from '@/utils/displayText'
 import { orderApi } from '../../api'
 
 export default {
@@ -167,22 +169,10 @@ export default {
       this.detailDialogVisible = true
     },
     getStatusText(status) {
-      const statusMap = {
-        PENDING_PAYMENT: '待付款',
-        PAYMENT_PROCESSING: '支付处理中',
-        PENDING_AUDIT: '待审核',
-        PENDING_SHIPMENT: '待发货',
-        PURCHASING: '代购采购中',
-        PURCHASED: '已采购',
-        INTL_SHIPPING: '跨境运输中',
-        CUSTOMS_CLEARANCE: '清关处理中',
-        WAREHOUSE_INSPECTION: '入库验货中',
-        DOMESTIC_SHIPPING: '国内配送中',
-        SHIPPED: '已发货',
-        COMPLETED: '交易成功',
-        CANCELLED: '已取消'
-      }
-      return statusMap[status] || status
+      return getOrderStatusText(status)
+    },
+    getTaxModeText(mode) {
+      return getTaxModeText(mode)
     },
     getStatusType(status) {
       const typeMap = {
@@ -216,6 +206,20 @@ export default {
         this.loadOrders()
       } catch (error) {
         this.$message.error(error.message || '操作失败')
+      }
+    },
+    async deleteOrder(id) {
+      try {
+        await this.$confirm(
+          '该订单只会从当前账号的列表中隐藏，对方和管理员仍可查看。',
+          '删除订单',
+          { type: 'warning' }
+        )
+        await orderApi.deleteOrder(id)
+        this.$message.success('订单已从当前账号隐藏')
+        await this.loadOrders()
+      } catch (error) {
+        if (error !== 'cancel') this.$message.error(error.message || '删除订单失败，请稍后重试')
       }
     },
     getNextStatus(status) {

@@ -30,7 +30,7 @@
       <el-table-column prop="kycStatus" label="商家资料" width="130">
         <template slot-scope="scope">
           <el-tag v-if="scope.row.role === 'SELLER'" :type="getKycType(scope.row.kycStatus)" size="small">
-            {{ scope.row.kycStatus || 'UNSUBMITTED' }}
+            {{ getAuditStatusText(scope.row.kycStatus || 'UNSUBMITTED') }}
           </el-tag>
           <span v-else>-</span>
         </template>
@@ -83,18 +83,11 @@
       <div v-if="currentSeller">
         <el-descriptions :column="1" border>
           <el-descriptions-item label="商家">{{ currentSeller.nickname || currentSeller.username }}</el-descriptions-item>
-          <el-descriptions-item label="审核状态">{{ currentSeller.kycStatus || 'UNSUBMITTED' }}</el-descriptions-item>
+          <el-descriptions-item label="审核状态">{{ getAuditStatusText(currentSeller.kycStatus || 'UNSUBMITTED') }}</el-descriptions-item>
           <el-descriptions-item label="身份证明">
             <div v-if="kycDetail.identityAssetId">
               <el-button size="mini" @click="previewKycAsset(kycDetail.identityAssetId, 'identityPreviewUrl')">查看身份证明</el-button>
               <img v-if="identityPreviewUrl" :src="identityPreviewUrl" class="payment-preview" />
-            </div>
-            <span v-else>-</span>
-          </el-descriptions-item>
-          <el-descriptions-item label="收款码">
-            <div v-if="kycDetail.paymentQrAssetId">
-              <el-button size="mini" @click="previewKycAsset(kycDetail.paymentQrAssetId, 'paymentQrPreviewUrl')">查看收款码</el-button>
-              <img v-if="paymentQrPreviewUrl" :src="paymentQrPreviewUrl" class="payment-preview" />
             </div>
             <span v-else>-</span>
           </el-descriptions-item>
@@ -113,6 +106,7 @@
 import { userApi } from '../../api'
 import Avatar from '@/components/Avatar.vue'
 import axios from '@/utils/axios'
+import { getAuditStatusText, getRoleText } from '@/utils/displayText'
 
 export default {
   name: 'UserManage',
@@ -129,17 +123,17 @@ export default {
       currentSeller: null,
       kycDetail: {
         identityAssetId: null,
-        paymentQrAssetId: null,
         sourceDescription: ''
       },
-      identityPreviewUrl: '',
-      paymentQrPreviewUrl: ''
+      identityPreviewUrl: ''
     }
   },
   created() {
     this.loadUsers()
   },
   methods: {
+    getAuditStatusText,
+    getRoleText,
     async loadUsers() {
       this.loading = true
       try {
@@ -177,12 +171,11 @@ export default {
     viewKyc(row) {
       this.currentSeller = row
       this.clearKycPreviews()
-      this.kycDetail = { identityAssetId: null, paymentQrAssetId: null, sourceDescription: '' }
+      this.kycDetail = { identityAssetId: null, sourceDescription: '' }
       if (row.kycFiles) {
         try {
           const parsed = JSON.parse(row.kycFiles)
           this.kycDetail.identityAssetId = Number(parsed.identityAssetId) || null
-          this.kycDetail.paymentQrAssetId = Number(parsed.paymentQrAssetId) || null
           this.kycDetail.sourceDescription = parsed.sourceDescription || ''
         } catch (e) {
           // Older KYC records may not contain private asset metadata.
@@ -201,9 +194,7 @@ export default {
     },
     clearKycPreviews() {
       if (this.identityPreviewUrl) URL.revokeObjectURL(this.identityPreviewUrl)
-      if (this.paymentQrPreviewUrl) URL.revokeObjectURL(this.paymentQrPreviewUrl)
       this.identityPreviewUrl = ''
-      this.paymentQrPreviewUrl = ''
     },
     async auditKyc(row, action) {
       let remark = ''
@@ -233,14 +224,6 @@ export default {
       } catch (e) {
         this.$message.error(e.message || '审核失败')
       }
-    },
-    getRoleText(role) {
-      const roleMap = {
-        USER: '普通用户',
-        SELLER: '商家',
-        ADMIN: '管理员'
-      }
-      return roleMap[role] || role
     },
     getRoleType(role) {
       const typeMap = {

@@ -14,10 +14,8 @@ const getUserFromStorage = () => {
       return null
     }
     const user = JSON.parse(userStr)
-    console.log('从localStorage读取用户信息:', user)
     return user
-  } catch (e) {
-    console.error('读取用户信息失败:', e)
+  } catch {
     return null
   }
 }

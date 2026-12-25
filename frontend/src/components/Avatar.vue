@@ -108,7 +108,6 @@ export default {
   },
   methods: {
     handleImageError() {
-      console.error('Avatar load error:', this.src)
       this.imageLoadError = true
     }
   },

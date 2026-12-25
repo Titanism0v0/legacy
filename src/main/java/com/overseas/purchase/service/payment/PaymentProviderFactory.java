@@ -5,14 +5,21 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Component
 @RequiredArgsConstructor
 public class PaymentProviderFactory {
+
+    private static final Set<String> ENABLED_CHANNELS = Collections.unmodifiableSet(
+            new HashSet<>(Arrays.asList("ALIPAY", "WECHAT_NATIVE")));
 
     private final List<PaymentProvider> providers;
 
@@ -22,30 +29,27 @@ public class PaymentProviderFactory {
     private volatile Map<String, PaymentProvider> providerMap;
 
     public PaymentProvider currentProvider() {
-        Map<String, PaymentProvider> map = getProviderMap();
-        String key = StringUtils.hasText(providerType)
-                ? providerType.trim().toUpperCase(Locale.ROOT)
-                : "ALIPAY";
-        PaymentProvider provider = map.get(key);
-        if (provider != null) {
-            return provider;
-        }
-        PaymentProvider fallback = map.get("LEGACY_QR");
-        if (fallback != null) {
-            return fallback;
-        }
-        throw new RuntimeException("No payment provider available");
+        String key = normalize(StringUtils.hasText(providerType) ? providerType : "ALIPAY");
+        return requireExecutableProvider(key);
     }
 
     public PaymentProvider providerFor(String channel) {
-        Map<String, PaymentProvider> map = getProviderMap();
-        if (StringUtils.hasText(channel)) {
-            PaymentProvider provider = map.get(channel.trim().toUpperCase(Locale.ROOT));
-            if (provider != null) {
-                return provider;
-            }
+        return requireExecutableProvider(normalize(channel));
+    }
+
+    private PaymentProvider requireExecutableProvider(String key) {
+        if (!ENABLED_CHANNELS.contains(key)) {
+            throw new IllegalStateException("Configured payment provider is unavailable");
         }
-        return currentProvider();
+        PaymentProvider provider = getProviderMap().get(key);
+        if (provider == null) {
+            throw new IllegalStateException("Configured payment provider is unavailable");
+        }
+        return provider;
+    }
+
+    private String normalize(String channel) {
+        return StringUtils.hasText(channel) ? channel.trim().toUpperCase(Locale.ROOT) : "";
     }
 
     private Map<String, PaymentProvider> getProviderMap() {

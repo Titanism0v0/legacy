@@ -182,7 +182,6 @@ public class UserService {
     @Transactional
     public void submitKyc(Long userId,
                           Long identityAssetId,
-                          Long paymentQrAssetId,
                           String sourceDescription,
                           String remark) {
         User user = userMapper.selectById(userId);
@@ -192,9 +191,9 @@ public class UserService {
         if (!"SELLER".equals(user.getRole())) {
             throw new RuntimeException("Only seller can submit KYC");
         }
-        validateKycPayload(identityAssetId, paymentQrAssetId, sourceDescription);
-        privateUploadService.bindSellerKyc(identityAssetId, paymentQrAssetId, userId);
-        String kycFiles = buildKycFiles(identityAssetId, paymentQrAssetId, sourceDescription);
+        validateKycPayload(identityAssetId, sourceDescription);
+        privateUploadService.bindSellerKycIdentity(identityAssetId, userId);
+        String kycFiles = buildKycFiles(identityAssetId, sourceDescription);
 
         Map<String, String> moderationFields = new LinkedHashMap<>();
         moderationFields.put("sellerId", String.valueOf(userId));
@@ -230,16 +229,15 @@ public class UserService {
         userMapper.updateById(user);
     }
 
-    private void validateKycPayload(Long identityAssetId, Long paymentQrAssetId, String sourceDescription) {
-        if (identityAssetId == null || paymentQrAssetId == null || !StringUtils.hasText(sourceDescription)) {
+    private void validateKycPayload(Long identityAssetId, String sourceDescription) {
+        if (identityAssetId == null || !StringUtils.hasText(sourceDescription)) {
             throw new RuntimeException("KYC materials are required");
         }
     }
 
-    private String buildKycFiles(Long identityAssetId, Long paymentQrAssetId, String sourceDescription) {
+    private String buildKycFiles(Long identityAssetId, String sourceDescription) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("identityAssetId", identityAssetId);
-        payload.put("paymentQrAssetId", paymentQrAssetId);
         payload.put("sourceDescription", sourceDescription.trim());
         try {
             return new ObjectMapper().writeValueAsString(payload);

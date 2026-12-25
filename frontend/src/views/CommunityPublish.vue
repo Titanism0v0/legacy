@@ -3,7 +3,7 @@
     <div class="publish-grid">
       <section class="editor-card">
         <div class="section-head">
-          <p class="eyebrow">Publish</p>
+          <p class="eyebrow">发布内容</p>
           <h1>发布一篇社区帖子</h1>
           <p>先输入原始文案，再点击智能美化，系统会自动整理更适合展示和分享的排版结果。</p>
         </div>
@@ -93,7 +93,7 @@
 
       <aside class="preview-card">
         <div class="section-head">
-          <p class="eyebrow">Preview</p>
+          <p class="eyebrow">内容预览</p>
           <h2>帖子预览</h2>
         </div>
 

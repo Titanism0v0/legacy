@@ -2,7 +2,7 @@
   <div class="community-page">
     <section class="hero">
       <div>
-        <p class="eyebrow">Community Exchange</p>
+        <p class="eyebrow">社区交流</p>
         <h1>求购、出售、讨论都可以在这里发布</h1>
         <p class="hero-text">
           社区帖子延续现有交易系统结构，同时支持普通图文与一键智能美化后的分享型封面展示。

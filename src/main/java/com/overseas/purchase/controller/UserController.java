@@ -103,10 +103,12 @@ public class UserController {
             }
             Long userId = (Long) request.getAttribute("userId");
             Long identityAssetId = readLong(params.get("identityAssetId"));
-            Long paymentQrAssetId = readLong(params.get("paymentQrAssetId"));
+            if (params.containsKey("paymentQrAssetId")) {
+                return Result.error(410, "该私有文件类型已停止接收");
+            }
             String sourceDescription = params.get("sourceDescription") == null ? null : params.get("sourceDescription").toString();
             String remark = params.get("remark") == null ? null : params.get("remark").toString();
-            userService.submitKyc(userId, identityAssetId, paymentQrAssetId, sourceDescription, remark);
+            userService.submitKyc(userId, identityAssetId, sourceDescription, remark);
             return Result.success();
         } catch (Exception e) {
             return com.overseas.purchase.common.PublicErrorResponse.from("请求处理失败，请稍后重试", e);
